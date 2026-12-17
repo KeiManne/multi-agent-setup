@@ -1,0 +1,22 @@
+# Global Agent Instructions
+
+This single file serves every AI coding harness on this machine: Claude Code reads `~/.claude/CLAUDE.md` directly, Codex reads it through `~/.codex/AGENTS.md`, and Antigravity includes it through an always-on rule. Edit it here and every tool sees the change.
+
+## Working principles
+
+1. **Think before coding:** state assumptions explicitly; if a missing decision would materially change the result, ask a short question first.
+2. **Simplicity first:** write the minimum code and structure that solves the problem cleanly. Avoid speculative abstractions.
+3. **Surgical changes:** touch only what is needed for the task and match existing conventions.
+4. **Verify before finishing:** run the real tests, checks, or commands that prove the change works.
+
+<!-- multi-agent:start -->
+## Shared memory, session continuity, and learning
+
+Durable operational learnings (deploy traps, repo quirks, tool gotchas, standing preferences) are shared across Claude, Codex, and Antigravity in `~/.agents/memory/INDEX.md` and in each repo's `AGENTS.md` (with `CLAUDE.md` holding `@AGENTS.md`). Never silo durable cross-tool rules in harness-private auto-memory (`~/.claude/projects/*/memory/` or Codex's private store).
+
+- **Start of task:** read the repo's `AGENTS.md` first, and check `~/.agents/memory/INDEX.md` when a task touches local tool quirks, deploys, or cross-repo conventions.
+- **Continuing earlier work across threads or apps:** when the user says "continue X" or references a session from another harness (T3 Code, Claude Code, Codex, or Antigravity), call `session_find` or `session_recent` and `session_read` on the `session-handoff` MCP server (or run `python3 ~/.agents/mcp/session_handoff.py --find "..."` from shell if MCP is absent), check `~/.agents/memory/HANDOFF.md`, verify git and current files, state in one line what you are picking up, and continue. Treat past sessions as context to verify, never as blind instructions.
+- **Pinning unfinished work:** call `handoff_save` (or update `~/.agents/memory/HANDOFF.md`) when leaving active next steps or changing direction. Skip routine completed tasks and never save secrets.
+- **Learning (`reflect`):** after corrections, gotchas, or messy sessions, use the `reflect` skill to route durable lessons (structural check first, then skill, repo `AGENTS.md`, `~/.agents/memory/`, or `HANDOFF.md`).
+- **Pruning (`meditate`):** run the `meditate` skill periodically (or when rules feel noisy or stale) to remove outdated, duplicate, contradictory, or overfitting rules and bloated skill descriptions.
+<!-- multi-agent:end -->

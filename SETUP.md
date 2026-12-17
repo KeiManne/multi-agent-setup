@@ -1,0 +1,80 @@
+# Agent Setup Protocol
+
+When a user points you at this repository and asks you to set up their multi-agent environment, follow these four steps in order. Never overwrite existing user configs or delete existing memories without backing them up and showing the dry run first.
+
+## Step 1. Inspect the machine (read-only)
+
+Run the read-only inspector first so you ask only relevant questions:
+
+```sh
+python3 scripts/setup.py --inspect
+```
+
+Note from the output:
+- Which harnesses are already present (`T3 Code`, `Claude Code`, `Codex`, `Antigravity`)
+- Whether `~/.claude/CLAUDE.md` already exists (and how big it is)
+- Whether any `~/.claude/projects/*/memory/` files or a stray `~/AGENTS.md` already exist
+- Whether `~/.agents/memory/`, `~/.agents/skills/`, or `session-handoff` MCP are already set up
+
+## Step 2. Interview the user (short, one or two questions at a time)
+
+Keep the interview fast (at most 5 questions total; skip any already answered by `--inspect`):
+
+1. **Harnesses:** Confirm which tools they use (T3 Code, Claude Code, Codex, Antigravity) so we wire only what they have.
+2. **Main workspaces:** Ask which project folders or repos they work in most, so we know where to suggest `AGENTS.md` + `CLAUDE.md` (`@AGENTS.md`) files and seed `~/.agents/memory/INDEX.md`.
+3. **Standing rules:** Ask for 2 to 5 rules they constantly repeat to agents (writing style, commit or PR habits, deploy warnings, coding conventions) to seed `~/.agents/memory/preferences.md` or `~/.claude/CLAUDE.md`.
+4. **Existing Claude auto-memory (only if `--inspect` found files):** Ask whether they want you to extract still-live rules into `~/.agents/memory/`, archive the old `~/.claude/projects/*/memory/` files safely to `~/.agents/memory-archive/<date>/` (mode `700`), and set `"autoMemoryEnabled": false` in `~/.claude/settings.json`.
+5. **Optional extras:** Ask whether they want:
+   - the `adversarial-review` skill (cross-model-family review in T3 Code using `delegate_task`), and
+   - a weekly T3 scheduled task to run `reflect` and `meditate` automatically (if they are running inside T3 Code).
+
+## Step 3. Preview and apply safely
+
+1. Run a dry run first with the flags matching their answers and show the planned changes (`setup.py` wires Codex and Antigravity only when `~/.codex` or `~/.gemini` already exists, unless forced with `--codex` / `--antigravity` or skipped with `--no-codex` / `--no-antigravity`):
+
+```sh
+python3 scripts/setup.py --dry-run [--include-adversarial-review] [--disable-claude-automemory] [--codex|--no-codex] [--antigravity|--no-antigravity] [--skip-t3-mcp]
+```
+
+> **Check for `replace (backup)` lines before applying:** if the dry run shows `replace (backup)` for an existing real `~/.codex/AGENTS.md` file (or an existing skill), read its contents first and merge any still-live rules into `~/.claude/CLAUDE.md` or `~/.agents/memory/` so nothing useful is lost when it becomes a symlink.
+
+> **Note when running inside T3 Code:** pass `--skip-t3-mcp` to `setup.py`, then register `session-handoff` in T3 Code using T3's `t3_mcp_server_update` tool (server name `session-handoff`, stdio command `/usr/bin/python3` or `python3`, args `["-B", "<home>/.agents/mcp/session_handoff.py"]`) instead of editing `~/.t3/userdata/settings.json` directly. When running outside T3 (or with T3 closed), omit `--skip-t3-mcp` and `setup.py` writes T3's `mcpServers` entry safely with a backup.
+
+2. Once they confirm (or immediately if they asked you to set it up with sensible defaults):
+
+```sh
+python3 scripts/setup.py --apply [--include-adversarial-review] [--disable-claude-automemory] [--codex|--no-codex] [--antigravity|--no-antigravity] [--skip-t3-mcp]
+```
+
+What `setup.py --apply` guarantees:
+- Validates existing JSON and Codex TOML files up front before modifying anything, and backs up every modified file to `~/.agents/backups/<timestamp>/` (mode `700`) while preserving file permissions (such as `600`) and dotfiles symlinks.
+- Appends the shared-context block to an existing `~/.claude/CLAUDE.md` using idempotent `<!-- multi-agent:start -->` / `<!-- multi-agent:end -->` markers instead of wiping their personal instructions.
+- Links `~/.codex/AGENTS.md -> ~/.claude/CLAUDE.md` and registers `session-handoff` in `~/.codex/config.toml` (when Codex is detected or enabled).
+- Writes a clean Antigravity plugin at `~/.gemini/config/plugins/multi-agent/` (`plugin.json` + `rules/AGENTS.md`), adds `~/.claude/skills` to `~/.gemini/config/skills.json`, and registers `session-handoff` in `~/.gemini/config/mcp_config.json` (when Antigravity is detected or enabled).
+- Installs `~/.agents/mcp/session_handoff.py` (read-on-demand cross-harness session lookup across T3 Code, Claude Code, Codex, and Antigravity, with secret redaction).
+- Installs `reflect` and `meditate` (plus `adversarial-review` if requested) into `~/.agents/skills/` and symlinks them into `~/.claude/skills/`.
+- Creates starter files in `~/.agents/memory/` (`INDEX.md`, `HANDOFF.md`, `machine.md`, `preferences.md`) without overwriting existing notes, and initializes a local git repo there.
+
+3. Post-install steps:
+   - If standalone Claude Code CLI is installed, run the exact `claude mcp add` command printed at the end of `setup.py --apply` (do not hand-edit `~/.claude.json`), for example:
+     ```sh
+     claude mcp add --scope user session-handoff -- /usr/bin/python3 -B "$HOME/.agents/mcp/session_handoff.py"
+     ```
+   - Fill in `~/.agents/memory/preferences.md` and `~/.agents/memory/machine.md` with the rules gathered in Step 2 (and any live rules migrated from their old Claude auto-memory, keeping every file under 50 lines).
+   - If they approved migrating and clearing old Claude auto-memory, archive every old file preserving relative project paths into `~/.agents/memory-archive/<YYYY-MM-DD>/` (mode `700`), verify SHA-256 hashes, then clear the archived originals.
+   - If they have a parent workspace folder (for example `~/Documents/Work`) containing multiple git repos, offer to create a short `AGENTS.md` + `CLAUDE.md` (`@AGENTS.md`) there and add one pointer line in `~/.claude/CLAUDE.md` so Codex reads it even inside child repos.
+   - Commit the seeded files in `~/.agents/memory/` (`git -C ~/.agents/memory`).
+
+## Step 4. Verify and hand over
+
+1. Run both verification checks and confirm your new wiring is green (if `audit.py --strict` flags pre-existing skill drift or old private memories you were not asked to touch, report them to the user rather than moving their existing files unasked):
+
+```sh
+python3 ~/.agents/skills/meditate/scripts/audit.py --strict
+python3 ~/.agents/mcp/session_handoff.py --recent --limit 5
+```
+
+2. If they use T3 Code:
+   - Remind them to switch on **Settings > Labs > MCP gateway** and sign in to any remote MCP servers once under **Settings > Tools**.
+   - If they asked for a weekly self-learning schedule in Step 2, create a weekly T3 scheduled task (for example Sunday evening, `freshSession: true`) that runs `audit.py`, scans the past 7 days of sessions via `session_recent` / `session_read`, and runs `reflect` and `meditate` without pushing git remotes.
+   - Remind them to start a fresh thread (or restart already-open Claude threads) and test `"continue <recent project>"` to confirm automatic pickup end to end.

@@ -1,0 +1,74 @@
+# Multi-Agent Setup
+
+A minimal, file-based setup for running Claude, Codex, and Antigravity (especially inside [T3 Code](https://t3.codes)) with shared instructions, shared skills, shared operational memory, and automatic cross-harness session pickup ("continue X" from any thread or app without saving first). No external vaults, no background daemons, and zero external dependencies.
+
+## Quick start (let your agent set it up)
+
+Open any thread in T3 Code, Claude Code, Codex, or Antigravity and paste this:
+
+```text
+Clone https://github.com/KeiManne/multi-agent-setup and follow SETUP.md to interview me and set up my shared multi-agent environment.
+```
+
+Your agent will inspect what is already installed on your Mac, ask a few short questions, show a dry-run plan before changing anything, back up existing configs, wire up your harnesses, and verify everything passes.
+
+## How it works (six primitives)
+
+```text
+  T3 Code / Claude Code / Codex / Antigravity
+          │              │               │
+          ▼              ▼               ▼
+  ~/.claude/CLAUDE.md ◄── symlink (~/.codex/AGENTS.md)
+                      ◄── Antigravity plugin rule (~/.gemini/config/plugins/multi-agent/rules/AGENTS.md)
+          │
+          ├── ~/.agents/skills/              (symlinked to ~/.claude/skills/ + Antigravity skills.json)
+          ├── ~/.agents/mcp/session_handoff.py  (read-on-demand MCP wired to T3, Codex, Antigravity & Claude CLI)
+          ├── ~/.agents/memory/              (plain Markdown + local git, capped at 60 lines / 4 KB per file)
+          │     ├── INDEX.md                 (one-line map of all operational notes)
+          │     ├── HANDOFF.md               (explicitly pinned active next steps)
+          │     ├── machine.md               (local machine, git, and tool quirks)
+          │     └── preferences.md           (reusable working and formatting rules)
+          └── <repo>/AGENTS.md               (repo invariants, plus CLAUDE.md containing @AGENTS.md)
+```
+
+1. **One global instructions file (`~/.claude/CLAUDE.md`).** Claude reads it directly, Codex reads it through a symlink at `~/.codex/AGENTS.md`, and Antigravity loads it through a dedicated plugin at `~/.gemini/config/plugins/multi-agent/`. Edit one file and every agent updates together.
+2. **One shared skills folder (`~/.agents/skills/`).** Skills live once and symlink into `~/.claude/skills/`, which Antigravity also reads via `~/.gemini/config/skills.json`.
+3. **One read-on-demand session handoff MCP (`~/.agents/mcp/session_handoff.py`).** When you open a fresh thread or switch apps and say `"continue the pricing refactor"`, any agent can call `session_find`, `session_recent`, and `session_read` to inspect your recent T3 Code, Claude Code, Codex, and Antigravity conversations on demand, with automatic secret redaction and zero background timers. Also works directly from the CLI (`--recent`, `--find`, `--read`).
+4. **One shared operational memory folder (`~/.agents/memory/`).** Plain Markdown files tracked in a local git repo, capped at 60 lines and 4,096 bytes per file so context stays sharp. Pass `--disable-claude-automemory` (recommended during setup) to set `"autoMemoryEnabled": false` in `~/.claude/settings.json` so durable rules stop getting trapped where Codex and Antigravity cannot see them.
+5. **One explicit handoff file (`~/.agents/memory/HANDOFF.md`).** Updated via `handoff_save` when you want to pin active branches, touched files, and exact next steps explicitly.
+6. **Two upkeep skills (`reflect` and `meditate`), plus optional `adversarial-review`.**
+   - `reflect`: captures real corrections and gotchas after a session and routes them down a five-tier priority ladder (structural check first, then skill, repo `AGENTS.md`, `~/.agents/memory/`, or `HANDOFF.md`) behind an anti-overfitting gate.
+   - `meditate`: runs a deterministic audit script (`audit.py`) and prunes stale, duplicate, contradictory, or overfitting rules and bloated skill descriptions.
+   - `adversarial-review` (optional): runs a read-only cross-model-family review (Claude vs GPT vs Gemini) via T3 Code `delegate_task` across Skeptic, Architect, and Minimalist lenses with Lead Judgment.
+
+## Privacy and scope
+
+- **Cross-project by design:** `session-handoff` lets an agent in any repo search and read your recent sessions from other workspaces so switching projects or harnesses works without saving first. If you do not want cross-project session lookup, pass `--no-session-handoff` during setup.
+- **Automatic exclusions and redaction:** any session whose workspace path contains a `Private` folder component (case-insensitive, excluding macOS `/private/tmp`, `/private/var`, `/private/etc`) or `/tmp/claude-` is skipped silently. Avoid naming active code folders `private` if you want them discoverable. Common API keys, tokens, passwords, URL credentials, and PEM private keys are redacted before text leaves the tool.
+
+## Remote MCP servers in T3 Code
+
+If T3 Code is your main harness, you do not need an MCP sync script for remote services. Turn on **Settings > Labs > MCP gateway**, add remote MCP servers (Notion, Linear, Vercel, Supabase, and so on) once under **Settings > Tools**, and sign in there. T3 shares them across your enabled providers automatically.
+
+## Day-to-day usage
+
+- Open a fresh thread in any harness and say `continue <topic>` to pick up earlier work automatically without having saved first.
+- After a messy session, deploy trap, or explicit correction, say `reflect`.
+- Every few weeks (or if agents start following stale rules), say `meditate` or run a weekly T3 scheduled task.
+- Before shipping a big design or diff, say `adversarial review`.
+
+## Manual CLI usage
+
+```sh
+python3 scripts/setup.py --inspect
+python3 scripts/setup.py --dry-run
+python3 scripts/setup.py --apply --disable-claude-automemory
+python3 ~/.agents/mcp/session_handoff.py --recent
+python3 ~/.agents/skills/meditate/scripts/audit.py --strict
+```
+
+Run the test suite with:
+
+```sh
+python3 -m unittest discover -s tests -v
+```

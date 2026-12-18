@@ -6,10 +6,10 @@ A minimal, file-based setup for running Claude, Codex, and Antigravity (especial
 
 ## Quick start (let your agent set it up)
 
-Open Claude Code, Codex, Antigravity, or T3 Code and paste this:
+Once you have downloaded [T3 Code](https://t3.codes) (or from Claude Code / Codex with computer use enabled), paste this:
 
 ```text
-Clone https://github.com/KeiManne/multi-agent-setup and follow SETUP.md to interview me and set up my shared multi-agent environment. Also configure my T3 Code settings, projects, and verification scripts per T3-CONFIG.md (use computer use to drive T3 Code's UI where needed, pausing for any sign-ins).
+Clone https://github.com/KeiManne/multi-agent-setup and follow SETUP.md to interview me and set up my shared multi-agent environment. Also configure my T3 Code settings, projects, and verification scripts per T3-CONFIG.md using T3's built-in tools (t3_project_create, t3_project_update, t3_mcp_server_update, schedule_task) or computer use where needed, pausing for any sign-ins.
 ```
 
 Your agent will inspect what is already installed on your Mac, ask a few short questions, show a dry-run plan before changing anything, back up existing configs, wire up your harnesses and T3 Code workspace, and verify everything passes.

@@ -71,13 +71,12 @@ What `setup.py --apply` guarantees:
 ## Step 4. Configure T3 Code (UI / computer use) and verify
 
 1. If they use T3 Code, configure their T3 workspace following [T3-CONFIG.md](T3-CONFIG.md) and [templates/t3-settings.example.json](templates/t3-settings.example.json):
-   - **When running from Claude Code or Codex with computer use:** launch T3 Code (if installed, or help install it first), then use computer use to configure their T3 Code UI cleanly:
-     - Turn on **Settings > Labs > MCP gateway**, confirm `defaultRuntimeMode: "auto"`, `idleCompaction: "onReturn"`, and `sidebarAutoSettleOnMerge: false`.
-     - Enable their chosen providers (Claude, Codex, Antigravity) with usage visibility and pin one favourite model per model family.
-     - Add their main projects from Step 2 (`local` thread mode for multi-repo parent workspaces and notes folders; `worktree` thread mode for dedicated git apps) and attach 1 to 2 fast verification scripts (`npm test`, `typecheck`, `unittest`) per project.
-     - Add any requested remote MCP servers (Notion, Linear, Vercel, Supabase, Slack) under **Settings > Tools**, and **pause for the user to complete any OAuth or provider sign-in directly in the UI** (never ask for passwords or tokens in chat).
-   - **When running inside T3 Code:** use T3's built-in tools (`t3_mcp_server_update`, `t3_project_*`, `schedule_task`) where available, and walk them through any remaining Settings toggles.
-   - If they asked for a weekly self-learning schedule in Step 2, create a weekly T3 scheduled task (for example Sunday evening, `freshSession: true`) that runs `audit.py`, scans the past 7 days of sessions via `session_recent` / `session_read`, and runs `reflect` and `meditate` without pushing git remotes.
+   - **Best path (inside T3 Code once downloaded):** use T3's built-in tools directly (faster and more reliable than UI clicking):
+     - `t3_mcp_server_update` to register `session-handoff` (and any remote HTTP MCP URLs they want)
+     - `t3_project_create` and `t3_project_update` to register their main projects from Step 2, set `defaultThreadEnvMode` (`"local"` for multi-repo parent workspaces and notes folders; `"worktree"` for dedicated shipping git repos), and attach 1 to 2 fast `scripts` (`npm test`, `typecheck`, `unittest`) per project
+     - `schedule_task` to create the optional weekly `reflect` + `meditate` schedule (`freshSession: true`)
+     - Then have the user enable **Settings > Labs > MCP gateway** (if not already set), sign in to providers (Claude, Codex, Antigravity), and complete any OAuth prompts under **Settings > Tools**.
+   - **From Claude Code or Codex outside T3:** if your harness has a computer-use / desktop-control tool available, launch T3 Code and drive its UI to add projects, attach scripts, toggle **Settings > Labs > MCP gateway**, and enable providers, **pausing for the user to complete any OAuth or provider sign-in directly in the UI** (never ask for passwords or tokens in chat). If running in a plain terminal CLI without computer use, run `setup.py --apply --apply-t3-defaults` while T3 is closed to write global defaults + `session-handoff`, then give the user the short remaining UI checklist (or have them paste the prompt once inside T3 Code to auto-create their projects via `t3_project_create`).
 
 2. Run all three verification checks and confirm your new wiring is green (if `audit.py --strict` flags pre-existing skill drift or old private memories you were not asked to touch, report them to the user rather than moving their existing files unasked):
 

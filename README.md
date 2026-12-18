@@ -35,9 +35,9 @@ Your agent checks what you already have installed, asks up to five questions, pr
 
 Cross-app session lookup works across your workspaces on purpose, so you can jump between projects or apps without manual handoffs. Anything inside a `Private` folder is skipped, and common API keys, tokens, passwords, and private keys are redacted before text reaches an agent. If you prefer to keep session lookup off, tell your agent during setup.
 
-## Optional: Obsidian and Brain MCP
+## Optional: Second Brain (Obsidian and Brain MCP)
 
-The core setup works on its own with plain Markdown. If you already use Obsidian or want a larger personal knowledge base with local hybrid search and a read-only Brain MCP, see the opt-in guides in [optional/obsidian-brain/](optional/obsidian-brain/README.md). They build on [Andrej Karpathy's LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) and [Steph Ango's (kepano) Obsidian vault template](https://stephango.com/vault), and agents will not touch them unless you ask.
+The core setup works on its own with plain Markdown. If you also want a full two-layer Obsidian vault with an AI-compiled wiki, local hybrid search, and a read-only Brain MCP, see the standalone [second-brain](https://github.com/KeiManne/second-brain) repo (alongside the architecture notes in [optional/obsidian-brain/](optional/obsidian-brain/README.md)). It builds on [Andrej Karpathy's LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) and [Steph Ango's (kepano) Obsidian vault template](https://stephango.com/vault), and setup agents leave it alone unless you opt in.
 
 ## Technical details
 

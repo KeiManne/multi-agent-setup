@@ -2,7 +2,7 @@
 
 When a user points you at this repository and asks you to set up their multi-agent environment, follow these four steps in order. Never overwrite existing user configs or delete existing memories without backing them up and showing the dry run first.
 
-> **Scope guardrail:** Stay strictly within the core setup below. Do **not** read, propose, or install anything inside `optional/` (such as the Obsidian + Brain MCP blueprint) unless the user explicitly asks for it.
+> **Scope guardrail:** Stay strictly within the core setup below. Do **not** install anything inside `optional/` or clone the standalone [second-brain](https://github.com/KeiManne/second-brain) repo unless the user explicitly opts in during Step 2 question 5.
 
 ## Step 1. Inspect the machine (read-only)
 
@@ -29,7 +29,8 @@ Keep the interview fast (at most 5 questions total; skip any already answered by
 5. **T3 Code & optional extras:** If they use (or want to set up) T3 Code, confirm whether they want:
    - the recommended T3 Code defaults, project layout (`local` for multi-repo parent workspaces vs `worktree` for active git apps), and per-project test/check scripts per [T3-CONFIG.md](T3-CONFIG.md) (configured via T3 tools or computer use),
    - the `adversarial-review` skill (cross-model-family review in T3 Code using `delegate_task`), and
-   - a weekly T3 scheduled task to run `reflect` and `meditate` automatically.
+   - a weekly T3 scheduled task to run `reflect` and `meditate` automatically, and
+   - **optional standalone Second Brain:** mention once that if they want a full two-layer Obsidian vault with an AI-compiled wiki and read-only `brain` MCP later, it lives in its own repo at `https://github.com/KeiManne/second-brain` (strictly optional; skip unless they say yes now, in which case run its `SETUP.md` after Step 4 completes).
 
 ## Step 3. Preview and apply safely
 

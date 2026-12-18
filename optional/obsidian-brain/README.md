@@ -1,8 +1,10 @@
-# Optional Blueprint: Obsidian + LLM Wiki + Brain MCP
+# Optional: Obsidian + LLM Wiki + Brain MCP
 
-> **Agent boundary:** Do **not** build or install any part of this blueprint unless the user explicitly asks for it. The core `~/.agents/context/` setup in the repo root already provides lightweight shared context with zero dependencies.
+> **Standalone repo:** The full, ready-to-run starter vault, zero-dependency integrity tools, read-only `brain` MCP, and agent interview setup now live in their own public repository at **[github.com/KeiManne/second-brain](https://github.com/KeiManne/second-brain)**.
+>
+> **Agent boundary:** Do **not** install `second-brain` or any module below unless the user explicitly opts in. The core `~/.agents/context/` setup in this repo already provides lightweight shared context with zero dependencies.
 
-This is a high-level, sanitized blueprint for scaling `~/.agents/context/` into a full LLM-maintained personal knowledge vault in Obsidian, backed by local hybrid search and a read-only `brain` MCP server shared across T3 Code, Claude Code, Codex, Antigravity, and Claude Desktop.
+This folder holds the four atomic architecture notes behind [second-brain](https://github.com/KeiManne/second-brain) for scaling `~/.agents/context/` into a full LLM-maintained personal knowledge vault in Obsidian, backed by local hybrid search and a read-only `brain` MCP server shared across T3 Code, Claude Code, Codex, Antigravity, and Claude Desktop.
 
 **Credits and lineage:** this architecture builds directly on [Andrej Karpathy's LLM Wiki / personal knowledge base pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) ([practical write-up](https://x.com/karpathy/status/2039805659525644595)), [Steph Ango's (kepano) Obsidian vault template](https://stephango.com/vault) ([kepano-obsidian](https://github.com/kepano/kepano-obsidian)), and Google Cloud's [Open Knowledge Format (OKF v0.1)](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf).
 

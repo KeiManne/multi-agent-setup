@@ -2,7 +2,7 @@
 
 If a user asked you to set up their shared multi-agent environment from this repository, read and follow [SETUP.md](SETUP.md) and [T3-CONFIG.md](T3-CONFIG.md) in order.
 
-> **Scope guardrail:** Stay strictly within the core setup. Do **not** read, propose, or install anything inside `optional/` unless the user explicitly asks for a specific module.
+> **Scope guardrail:** Stay strictly within the core setup. Treat `optional/` and the standalone [KeiManne/second-brain](https://github.com/KeiManne/second-brain) repo as strictly opt-in extras: mention `second-brain` only as an optional item in Step 2 of `SETUP.md`, and never install either unless the user explicitly opts in.
 
 ## Architecture (`~/.agents/`)
 

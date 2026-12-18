@@ -19,6 +19,12 @@ MARKER_END = "<!-- multi-agent:end -->"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MCP_NAME = "session-handoff"
 AGY_PLUGIN_NAME = "multi-agent"
+T3_RECOMMENDED_DEFAULTS: dict[str, Any] = {
+    "mcpGatewayEnabled": True,
+    "defaultRuntimeMode": "auto",
+    "idleCompaction": "onReturn",
+    "sidebarAutoSettleOnMerge": False,
+}
 
 sys.path.insert(0, str(REPO_ROOT / "skills" / "meditate" / "scripts"))
 import audit as stack_audit  # noqa: E402
@@ -289,6 +295,7 @@ def run_setup(
     wire_codex: bool | None = None,
     wire_antigravity: bool | None = None,
     wire_t3_mcp: bool = True,
+    apply_t3_defaults: bool = False,
     include_session_handoff: bool = True,
     include_context: bool = True,
     context_dir: Path | None = None,
@@ -340,8 +347,11 @@ def run_setup(
 
     t3_settings = home / ".t3" / "userdata" / "settings.json"
     t3_data: dict[str, Any] | None = None
-    if include_session_handoff and wire_t3_mcp and t3_settings.is_file():
-        t3_data = _load_json_dict(t3_settings)
+    want_t3_settings = (include_session_handoff and wire_t3_mcp and t3_settings.is_file()) or (
+        apply_t3_defaults and (t3_settings.is_file() or (home / ".t3").is_dir())
+    )
+    if want_t3_settings:
+        t3_data = _load_json_dict(t3_settings) if t3_settings.is_file() else {}
         if "mcpServers" in t3_data and not isinstance(t3_data["mcpServers"], dict):
             raise RuntimeError(f"Expected mcpServers object in {t3_settings}")
 
@@ -585,19 +595,38 @@ def run_setup(
                 shutil.copy2(src_mcp, dst_mcp)
                 os.chmod(dst_mcp, 0o755)
 
-        # 5a. T3 Code settings.json
-        if wire_t3_mcp and t3_data is not None:
-            t3_servers = t3_data.setdefault("mcpServers", {})
-            desired_t3 = {
-                "enabled": True,
-                "transport": {"type": "stdio", "command": py_cmd, "args": py_args, "env": []},
-            }
-            if t3_servers.get(MCP_NAME) != desired_t3:
-                actions.append(f"register {MCP_NAME} MCP in {t3_settings}")
-                if apply:
-                    _backup_file(t3_settings, backup_dir, home)
+        # 5a. T3 Code settings.json (MCP server + optional unset global defaults)
+        if t3_data is not None:
+            t3_changed = False
+            t3_notes: list[str] = []
+            if wire_t3_mcp and (t3_settings.is_file() or apply_t3_defaults):
+                t3_servers = t3_data.setdefault("mcpServers", {})
+                desired_t3 = {
+                    "enabled": True,
+                    "transport": {"type": "stdio", "command": py_cmd, "args": py_args, "env": []},
+                }
+                if t3_servers.get(MCP_NAME) != desired_t3:
                     t3_servers[MCP_NAME] = desired_t3
+                    t3_changed = True
+                    t3_notes.append(f"register {MCP_NAME} MCP")
+            if apply_t3_defaults:
+                added_keys: list[str] = []
+                for k, v in T3_RECOMMENDED_DEFAULTS.items():
+                    if k not in t3_data:
+                        t3_data[k] = v
+                        added_keys.append(k)
+                if added_keys:
+                    t3_changed = True
+                    t3_notes.append(f"set T3 defaults ({', '.join(added_keys)})")
+            if t3_changed:
+                actions.append(f"{' and '.join(t3_notes)} in {t3_settings}")
+                if apply:
+                    existed_t3 = t3_settings.is_file()
+                    if existed_t3:
+                        _backup_file(t3_settings, backup_dir, home)
                     _write_json_atomic(t3_settings, t3_data)
+                    if not existed_t3:
+                        os.chmod(t3_settings, 0o600)
 
         # 5b. Codex config.toml
         if wire_codex and toml_changed:
@@ -619,6 +648,21 @@ def run_setup(
                         _backup_file(agy_mcp, backup_dir, home)
                     agy_servers[MCP_NAME] = desired_agy
                     _write_json_atomic(agy_mcp, agy_mcp_data)
+
+    # 5d. Apply T3 defaults even if --no-session-handoff was passed
+    if not include_session_handoff and apply_t3_defaults and t3_data is not None:
+        added_keys = [k for k in T3_RECOMMENDED_DEFAULTS if k not in t3_data]
+        if added_keys:
+            actions.append(f"set T3 defaults ({', '.join(added_keys)}) in {t3_settings}")
+            if apply:
+                for k in added_keys:
+                    t3_data[k] = T3_RECOMMENDED_DEFAULTS[k]
+                existed_t3 = t3_settings.is_file()
+                if existed_t3:
+                    _backup_file(t3_settings, backup_dir, home)
+                _write_json_atomic(t3_settings, t3_data)
+                if not existed_t3:
+                    os.chmod(t3_settings, 0o600)
 
     # 6. Shared operational memory ~/.agents/memory/ (never overwrite existing notes)
     mem_dir = home / ".agents" / "memory"
@@ -716,6 +760,7 @@ def main(argv: list[str] | None = None) -> int:
     agy_grp.add_argument("--antigravity", dest="wire_antigravity", action="store_true", default=None, help="Force Antigravity wiring even if ~/.gemini does not exist")
     agy_grp.add_argument("--no-antigravity", dest="wire_antigravity", action="store_false", help="Skip Antigravity wiring")
     parser.add_argument("--skip-t3-mcp", action="store_true", help="Skip writing ~/.t3/userdata/settings.json (use t3_mcp_server_update when running inside T3)")
+    parser.add_argument("--apply-t3-defaults", action="store_true", help="Fill unset recommended global settings in ~/.t3/userdata/settings.json without overwriting existing values")
     parser.add_argument("--no-session-handoff", action="store_true", help="Skip installing the session-handoff MCP server")
     parser.add_argument("--context-dir", type=Path, default=None, help="Point shared context at an existing Markdown folder (writes ~/.agents/context.json)")
     parser.add_argument("--no-context", action="store_true", help="Skip creating the starter ~/.agents/context/ folder")
@@ -743,6 +788,7 @@ def main(argv: list[str] | None = None) -> int:
             wire_codex=args.wire_codex,
             wire_antigravity=args.wire_antigravity,
             wire_t3_mcp=not args.skip_t3_mcp,
+            apply_t3_defaults=args.apply_t3_defaults,
             include_session_handoff=not args.no_session_handoff,
             include_context=not args.no_context,
             context_dir=args.context_dir,

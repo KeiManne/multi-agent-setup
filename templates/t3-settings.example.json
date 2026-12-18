@@ -1,0 +1,92 @@
+{
+  "mcpGatewayEnabled": true,
+  "defaultRuntimeMode": "auto",
+  "idleCompaction": "onReturn",
+  "sidebarAutoSettleOnMerge": false,
+  "enableDeviceSupport": false,
+  "enableAgentDeviceAccess": false,
+  "providerInstances": {
+    "claudeAgent": {
+      "driver": "claudeAgent",
+      "usageAccess": "allowed"
+    },
+    "codex": {
+      "driver": "codex",
+      "usageAccess": "allowed"
+    },
+    "antigravity": {
+      "driver": "antigravity",
+      "displayName": "Antigravity",
+      "enabled": true,
+      "usageAccess": "allowed"
+    }
+  },
+  "favorites": [
+    {
+      "provider": "claudeAgent",
+      "model": "<your-preferred-claude-model>"
+    },
+    {
+      "provider": "codex",
+      "model": "<your-preferred-codex-model>"
+    },
+    {
+      "provider": "antigravity",
+      "model": "<your-preferred-antigravity-model>"
+    }
+  ],
+  "mcpServers": {
+    "session-handoff": {
+      "enabled": true,
+      "transport": {
+        "type": "stdio",
+        "command": "/usr/bin/python3",
+        "args": [
+          "-B",
+          "/Users/<you>/.agents/mcp/session_handoff.py"
+        ],
+        "env": []
+      }
+    },
+    "example-remote-mcp": {
+      "enabled": true,
+      "transport": {
+        "type": "http",
+        "url": "https://mcp.example.com/mcp"
+      }
+    }
+  },
+  "projectSettingsOverrides": {
+    "<multi-repo-parent-workspace-project-id>": {
+      "defaultThreadEnvMode": "local",
+      "defaultProjectScripts": [
+        {
+          "id": "run-tests",
+          "name": "Run tests",
+          "command": "npm test",
+          "icon": "test",
+          "runOnWorktreeCreate": false
+        }
+      ]
+    },
+    "<single-git-repo-app-project-id>": {
+      "defaultThreadEnvMode": "worktree",
+      "defaultProjectScripts": [
+        {
+          "id": "test",
+          "name": "Test app",
+          "command": "npm test",
+          "icon": "test",
+          "runOnWorktreeCreate": false
+        },
+        {
+          "id": "typecheck",
+          "name": "Typecheck",
+          "command": "npm run typecheck",
+          "icon": "test",
+          "runOnWorktreeCreate": false
+        }
+      ]
+    }
+  }
+}

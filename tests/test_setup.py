@@ -348,6 +348,31 @@ class SetupTests(unittest.TestCase):
             rep = audit.run_audit(home)
             self.assertEqual(rep["issues"], [])
 
+    def test_apply_t3_defaults_preserves_user_values_mode_and_example_json(self) -> None:
+        # Validate reference template JSON parses cleanly
+        example = json.loads((REPO_ROOT / "templates" / "t3-settings.example.json").read_text(encoding="utf-8"))
+        self.assertTrue(example["mcpGatewayEnabled"])
+
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / "home"
+            t3_settings = home / ".t3" / "userdata" / "settings.json"
+            t3_settings.parent.mkdir(parents=True)
+            t3_settings.write_text(json.dumps({"defaultRuntimeMode": "approval-required"}) + "\n", encoding="utf-8")
+            os.chmod(t3_settings, 0o600)
+
+            setup.run_setup(home, apply=True, apply_t3_defaults=True, repo_root=REPO_ROOT)
+            saved = json.loads(t3_settings.read_text(encoding="utf-8"))
+            # User-chosen value preserved; unset defaults populated; mode 0600 preserved
+            self.assertEqual(saved["defaultRuntimeMode"], "approval-required")
+            self.assertIs(saved["mcpGatewayEnabled"], True)
+            self.assertEqual(saved["idleCompaction"], "onReturn")
+            self.assertIs(saved["sidebarAutoSettleOnMerge"], False)
+            self.assertIn("session-handoff", saved["mcpServers"])
+            self.assertEqual(os.stat(t3_settings).st_mode & 0o777, 0o600)
+
+            # Second run must be completely idempotent
+            self.assertEqual(setup.run_setup(home, apply=True, apply_t3_defaults=True, repo_root=REPO_ROOT), [])
+
 
 if __name__ == "__main__":
     unittest.main()

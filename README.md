@@ -6,13 +6,13 @@ A minimal, file-based setup for running Claude, Codex, and Antigravity (especial
 
 ## Quick start (let your agent set it up)
 
-Open any thread in T3 Code, Claude Code, Codex, or Antigravity and paste this:
+Open Claude Code, Codex, Antigravity, or T3 Code and paste this:
 
 ```text
-Clone https://github.com/KeiManne/multi-agent-setup and follow SETUP.md to interview me and set up my shared multi-agent environment.
+Clone https://github.com/KeiManne/multi-agent-setup and follow SETUP.md to interview me and set up my shared multi-agent environment. Also configure my T3 Code settings, projects, and verification scripts per T3-CONFIG.md (use computer use to drive T3 Code's UI where needed, pausing for any sign-ins).
 ```
 
-Your agent will inspect what is already installed on your Mac, ask a few short questions, show a dry-run plan before changing anything, back up existing configs, wire up your harnesses, and verify everything passes.
+Your agent will inspect what is already installed on your Mac, ask a few short questions, show a dry-run plan before changing anything, back up existing configs, wire up your harnesses and T3 Code workspace, and verify everything passes.
 
 ## How it works (three context layers, six primitives)
 
@@ -58,9 +58,12 @@ The core setup above is complete on its own and intentionally stays zero-depende
 - **Cross-project by design:** `session-handoff` lets an agent in any repo search and read your recent sessions from other workspaces so switching projects or harnesses works without saving first. If you do not want cross-project session lookup, pass `--no-session-handoff` during setup.
 - **Automatic exclusions and redaction:** any session whose workspace path contains a `Private` folder component (case-insensitive, excluding macOS `/private/tmp`, `/private/var`, `/private/etc`) or `/tmp/claude-` is skipped silently. Avoid naming active code folders `private` if you want them discoverable. Common API keys, tokens, passwords, URL credentials, and PEM private keys are redacted before text leaves the tool.
 
-## Remote MCP servers in T3 Code
+## T3 Code settings, projects, and remote MCPs
 
-If T3 Code is your main harness, you do not need an MCP sync script for remote services. Turn on **Settings > Labs > MCP gateway**, add remote MCP servers (Notion, Linear, Vercel, Supabase, and so on) once under **Settings > Tools**, and sign in there. T3 shares them across your enabled providers automatically.
+If T3 Code is your main harness, see [T3-CONFIG.md](T3-CONFIG.md) and the sanitized [templates/t3-settings.example.json](templates/t3-settings.example.json) for the full T3 Code setup:
+- **Global defaults (`--apply-t3-defaults`):** turns on **Settings > Labs > MCP gateway** (`mcpGatewayEnabled: true`), `defaultRuntimeMode: "auto"`, `idleCompaction: "onReturn"`, and `sidebarAutoSettleOnMerge: false` without overwriting existing preferences.
+- **Project topology:** multi-repo parent folders in `"local"` mode (with a shared parent `AGENTS.md`), dedicated shipping app repos in `"worktree"` mode for parallel threads, and 1 to 2 fast test/check scripts per project (`defaultProjectScripts`).
+- **Remote MCP servers:** add Notion, Linear, Vercel, Supabase, Slack, and so on once under **Settings > Tools**, sign in there, and T3 shares them across Claude, Codex, and Antigravity automatically.
 
 ## Day-to-day usage
 
@@ -74,7 +77,7 @@ If T3 Code is your main harness, you do not need an MCP sync script for remote s
 ```sh
 python3 scripts/setup.py --inspect
 python3 scripts/setup.py --dry-run
-python3 scripts/setup.py --apply --disable-claude-automemory
+python3 scripts/setup.py --apply --disable-claude-automemory --apply-t3-defaults
 python3 ~/.agents/mcp/session_handoff.py --recent
 python3 ~/.agents/mcp/session_handoff.py --context-search
 python3 ~/.agents/skills/meditate/scripts/audit.py --strict

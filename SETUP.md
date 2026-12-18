@@ -26,26 +26,27 @@ Keep the interview fast (at most 5 questions total; skip any already answered by
 2. **Main workspaces and context folder:** Ask which project folders or repos they work in most, and whether they want to use the lightweight built-in `~/.agents/context/` folder (for `about.md`, `decisions.md`, and `projects/`) or point `context_search` / `context_read` at an existing Markdown notes folder they already maintain (`--context-dir <path>`).
 3. **Standing rules:** Ask for 2 to 5 rules they constantly repeat to agents (writing style, commit or PR habits, deploy warnings, coding conventions) to seed `~/.agents/memory/preferences.md` or `~/.agents/AGENTS.md`.
 4. **Existing Claude auto-memory (only if `--inspect` found files):** Ask whether they want you to extract still-live rules into `~/.agents/memory/`, archive the old `~/.claude/projects/*/memory/` files safely to `~/.agents/memory-archive/<date>/` (mode `700`), and set `"autoMemoryEnabled": false` in `~/.claude/settings.json`.
-5. **Optional extras:** Ask whether they want:
+5. **T3 Code & optional extras:** If they use (or want to set up) T3 Code, confirm whether they want:
+   - the recommended T3 Code defaults, project layout (`local` for multi-repo parent workspaces vs `worktree` for active git apps), and per-project test/check scripts per [T3-CONFIG.md](T3-CONFIG.md) (configured via T3 tools or computer use),
    - the `adversarial-review` skill (cross-model-family review in T3 Code using `delegate_task`), and
-   - a weekly T3 scheduled task to run `reflect` and `meditate` automatically (if they are running inside T3 Code).
+   - a weekly T3 scheduled task to run `reflect` and `meditate` automatically.
 
 ## Step 3. Preview and apply safely
 
 1. Run a dry run first with the flags matching their answers and show the planned changes (`setup.py` wires Codex and Antigravity only when `~/.codex` or `~/.gemini` already exists, unless forced with `--codex` / `--antigravity` or skipped with `--no-codex` / `--no-antigravity`):
 
 ```sh
-python3 scripts/setup.py --dry-run [--context-dir <path>|--no-context] [--include-adversarial-review] [--disable-claude-automemory] [--codex|--no-codex] [--antigravity|--no-antigravity] [--skip-t3-mcp]
+python3 scripts/setup.py --dry-run [--context-dir <path>|--no-context] [--apply-t3-defaults] [--include-adversarial-review] [--disable-claude-automemory] [--codex|--no-codex] [--antigravity|--no-antigravity] [--skip-t3-mcp]
 ```
 
 > **Check for `replace (backup)` lines before applying:** if the dry run shows `replace (backup)` for an existing real `~/.codex/AGENTS.md` or `~/.claude/CLAUDE.md` file (or an existing skill), read its contents first and merge any still-live rules into `~/.agents/AGENTS.md` or `~/.agents/memory/` so nothing useful is lost when it becomes a symlink. (If `~/.claude/CLAUDE.md` exists and `~/.agents/AGENTS.md` does not yet, `setup.py` automatically migrates `~/.claude/CLAUDE.md` into `~/.agents/AGENTS.md` with a backup, or preserves an existing dotfiles symlink.)
 
-> **Note when running inside T3 Code:** pass `--skip-t3-mcp` to `setup.py`, then register `session-handoff` in T3 Code using T3's `t3_mcp_server_update` tool (server name `session-handoff`, stdio command `/usr/bin/python3` or `python3`, args `["-B", "<home>/.agents/mcp/session_handoff.py"]`) instead of editing `~/.t3/userdata/settings.json` directly. When running outside T3 (or with T3 closed), omit `--skip-t3-mcp` and `setup.py` writes T3's `mcpServers` entry safely with a backup.
+> **Note on T3 Code (`settings.json` vs live UI):** when running **inside T3 Code**, pass `--skip-t3-mcp` (and omit `--apply-t3-defaults`), then register `session-handoff` using T3's `t3_mcp_server_update` tool (server name `session-handoff`, stdio command `/usr/bin/python3` or `python3`, args `["-B", "<home>/.agents/mcp/session_handoff.py"]`) so a running T3 app does not overwrite `settings.json`. When running from **Claude Code or Codex outside T3**, either quit T3 briefly before running `--apply-t3-defaults` or configure the T3 toggles in the T3 UI via computer use in Step 4.
 
 2. Once they confirm (or immediately if they asked you to set it up with sensible defaults):
 
 ```sh
-python3 scripts/setup.py --apply [--context-dir <path>|--no-context] [--include-adversarial-review] [--disable-claude-automemory] [--codex|--no-codex] [--antigravity|--no-antigravity] [--skip-t3-mcp]
+python3 scripts/setup.py --apply [--context-dir <path>|--no-context] [--apply-t3-defaults] [--include-adversarial-review] [--disable-claude-automemory] [--codex|--no-codex] [--antigravity|--no-antigravity] [--skip-t3-mcp]
 ```
 
 What `setup.py --apply` guarantees:
@@ -67,9 +68,18 @@ What `setup.py --apply` guarantees:
    - If they have a parent workspace folder (for example `~/Documents/Work`) containing multiple git repos, offer to create a short `AGENTS.md` + `CLAUDE.md` (`@AGENTS.md`) there and add one pointer line in `~/.agents/AGENTS.md` so Codex reads it even inside child repos.
    - Commit the seeded files in `~/.agents/memory/` (and `~/.agents/context/` if created).
 
-## Step 4. Verify and hand over
+## Step 4. Configure T3 Code (UI / computer use) and verify
 
-1. Run both verification checks and confirm your new wiring is green (if `audit.py --strict` flags pre-existing skill drift or old private memories you were not asked to touch, report them to the user rather than moving their existing files unasked):
+1. If they use T3 Code, configure their T3 workspace following [T3-CONFIG.md](T3-CONFIG.md) and [templates/t3-settings.example.json](templates/t3-settings.example.json):
+   - **When running from Claude Code or Codex with computer use:** launch T3 Code (if installed, or help install it first), then use computer use to configure their T3 Code UI cleanly:
+     - Turn on **Settings > Labs > MCP gateway**, confirm `defaultRuntimeMode: "auto"`, `idleCompaction: "onReturn"`, and `sidebarAutoSettleOnMerge: false`.
+     - Enable their chosen providers (Claude, Codex, Antigravity) with usage visibility and pin one favourite model per model family.
+     - Add their main projects from Step 2 (`local` thread mode for multi-repo parent workspaces and notes folders; `worktree` thread mode for dedicated git apps) and attach 1 to 2 fast verification scripts (`npm test`, `typecheck`, `unittest`) per project.
+     - Add any requested remote MCP servers (Notion, Linear, Vercel, Supabase, Slack) under **Settings > Tools**, and **pause for the user to complete any OAuth or provider sign-in directly in the UI** (never ask for passwords or tokens in chat).
+   - **When running inside T3 Code:** use T3's built-in tools (`t3_mcp_server_update`, `t3_project_*`, `schedule_task`) where available, and walk them through any remaining Settings toggles.
+   - If they asked for a weekly self-learning schedule in Step 2, create a weekly T3 scheduled task (for example Sunday evening, `freshSession: true`) that runs `audit.py`, scans the past 7 days of sessions via `session_recent` / `session_read`, and runs `reflect` and `meditate` without pushing git remotes.
+
+2. Run all three verification checks and confirm your new wiring is green (if `audit.py --strict` flags pre-existing skill drift or old private memories you were not asked to touch, report them to the user rather than moving their existing files unasked):
 
 ```sh
 python3 ~/.agents/skills/meditate/scripts/audit.py --strict
@@ -77,7 +87,4 @@ python3 ~/.agents/mcp/session_handoff.py --recent --limit 5
 python3 ~/.agents/mcp/session_handoff.py --context-search
 ```
 
-2. If they use T3 Code:
-   - Remind them to switch on **Settings > Labs > MCP gateway** and sign in to any remote MCP servers once under **Settings > Tools**.
-   - If they asked for a weekly self-learning schedule in Step 2, create a weekly T3 scheduled task (for example Sunday evening, `freshSession: true`) that runs `audit.py`, scans the past 7 days of sessions via `session_recent` / `session_read`, and runs `reflect` and `meditate` without pushing git remotes.
-   - Remind them to start a fresh thread (or restart already-open Claude threads) and test `"continue <recent project>"` to confirm automatic pickup end to end.
+3. Hand over with one quick smoke test: have them start a fresh thread (or restart already-open Claude threads) and try `"continue <recent project>"` to confirm automatic cross-harness pickup end to end.

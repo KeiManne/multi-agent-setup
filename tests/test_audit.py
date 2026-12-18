@@ -133,6 +133,23 @@ class AuditTests(unittest.TestCase):
             rep = run_audit(home)
             self.assertTrue(rep["instructions"]["session_handoff_claude_cli"])
 
+    def test_context_audit_allows_long_docs_and_flags_missing_custom_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            home = self._make_home(Path(td))
+            ctx = home / ".agents" / "context"
+            ctx.mkdir(parents=True)
+            # Context docs are intentionally exempt from the 60-line operational cap
+            (ctx / "long-brief.md").write_text("# Long Brief\n" + "line\n" * 200, encoding="utf-8")
+            rep = run_audit(home)
+            self.assertEqual(rep["context"]["file_count"], 1)
+            self.assertFalse(any("context" in i.lower() for i in rep["issues"]))
+
+            # Missing custom context dir configured in context.json must be flagged
+            (home / ".agents" / "context.json").write_text(json.dumps({"path": str(home / "gone-notes")}), encoding="utf-8")
+            rep2 = run_audit(home)
+            self.assertFalse(rep2["context"]["exists"])
+            self.assertTrue(any("Configured context directory missing" in i for i in rep2["issues"]))
+
 
 if __name__ == "__main__":
     unittest.main()

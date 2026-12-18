@@ -1,0 +1,48 @@
+# Optional Blueprint: Obsidian + LLM Wiki + Brain MCP
+
+> **Agent boundary:** Do **not** build or install any part of this blueprint unless the user explicitly asks for it. The core `~/.agents/context/` setup in the repo root already provides lightweight shared context with zero dependencies.
+
+This is a high-level, sanitized blueprint for scaling `~/.agents/context/` into a full LLM-maintained personal knowledge vault in Obsidian, backed by local hybrid search and a read-only `brain` MCP server shared across T3 Code, Claude Code, Codex, Antigravity, and Claude Desktop.
+
+## When to upgrade to this
+
+Stay on the core `~/.agents/context/` setup if you have fewer than ~50 Markdown notes. Reach for these modules when you have hundreds or thousands of notes, want Obsidian as your reading and capture UI, or want agents to synthesise durable wiki pages with strict source citations and local semantic search.
+
+## Architecture at a glance
+
+```text
+  Inbox/ ──"process my inbox"──►  SOURCE LAYER (human-owned, immutable)        ◄── you read & curate
+  (capture)   wire: frontmatter    Notes/ · Sources/ · Meetings/ · Daily/ · Private/
+              + move once                  │  ▲
+                                   compile │  │ cite source + verbatim passage
+                                           ▼  │
+                                  WIKI LAYER (AI-compiled, disposable)         ◄── agents query
+                                   Wiki/ (concepts · entities · syntheses · open questions)
+                                           │
+  Feeds (Voice/ · Sessions/ · Messages/) ──┼──► Local Hybrid Search (qmd) ──► Read-only `brain` MCP
+  (searchable only; never wiki evidence)   │    (Private/ excluded hard)     (all coding & chat clients)
+```
+
+## Four atomic modules (adopt one at a time)
+
+Each module below stands on its own. You can adopt Module 1 alone (pure Obsidian + Markdown, no MCP) and add Modules 2, 3, or 4 only when you feel the pull.
+
+1. **[01-vault-and-wiki.md](01-vault-and-wiki.md):** Two-layer folder taxonomy, immutable source rule (body hashes), disposable compiled wiki, hub-and-facet splitting, open-questions loop, and the `Private/` barrier.
+2. **[02-brain-mcp-and-search.md](02-brain-mcp-and-search.md):** Local hybrid search (`qmd`) + the 7-tool read-only `brain` MCP contract (`context`, `search`, `read`, `gather`, `entity`, `recent`, `working_file`), staleness tracking, and client access profiles.
+3. **[03-feeds-and-ingestion.md](03-feeds-and-ingestion.md):** Automated searchable-only feeds (voice dictations, archived coding sessions and AI chats, messaging, bookmarks) kept cleanly outside the compiled wiki.
+4. **[04-integrity-and-automation.md](04-integrity-and-automation.md):** Deterministic integrity validator, broken-link repair, sync-conflict/shrinkage guards, and scheduled `"process my inbox"` automation.
+
+## Lineage
+
+Built on three public ideas:
+- **Andrej Karpathy, "LLM Wiki"** ([gist](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)): compiling raw notes into a persistent interlinked Markdown wiki rather than re-deriving synthesis from scratch on every query.
+- **Steph Ango (kepano), Obsidian vault template** ([stephango.com/vault](https://stephango.com/vault)): flat frontmatter categories and Obsidian Bases views.
+- **Google Cloud, Open Knowledge Format (OKF v0.1)** ([spec](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf)): portable Markdown + YAML frontmatter conventions for agent-readable knowledge bases.
+
+## Opt-in prompt (only if you want your agent to build this)
+
+Pick only the module(s) you want and paste something like:
+
+```text
+Read optional/obsidian-brain/01-vault-and-wiki.md in multi-agent-setup and interview me to design my own local Obsidian vault structure (start with Module 1 only; do not add feeds or search daemons yet).
+```

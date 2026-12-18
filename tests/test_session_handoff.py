@@ -405,7 +405,10 @@ class SessionHandoffTests(unittest.TestCase):
             responses = [json.loads(line) for line in out.getvalue().decode("utf-8").splitlines()]
             self.assertEqual(len(responses), 6)
             self.assertEqual(responses[0]["result"]["serverInfo"]["name"], "session-handoff")
-            self.assertEqual([t["name"] for t in responses[1]["result"]["tools"]], ["session_recent", "session_find", "session_read", "handoff_save"])
+            self.assertEqual(
+                [t["name"] for t in responses[1]["result"]["tools"]],
+                ["session_recent", "session_find", "session_read", "handoff_save", "context_search", "context_read"],
+            )
             self.assertFalse(responses[2]["result"]["isError"])
             self.assertFalse(responses[3]["result"]["isError"])
             self.assertIn("Stripe webhook retry fix", responses[3]["result"]["content"][0]["text"])
@@ -425,6 +428,76 @@ class SessionHandoffTests(unittest.TestCase):
             updated_txt = handoff_path.read_text(encoding="utf-8")
             self.assertIn("Deployed webhook fix", updated_txt)
             self.assertIn("## Notes\n- Keep me intact", updated_txt)
+
+    def test_context_search_read_redaction_privacy_and_containment(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            home = tmp / "home"
+            ctx = home / ".agents" / "context"
+            (ctx / "projects").mkdir(parents=True)
+            (ctx / "Private").mkdir(parents=True)
+            (ctx / ".obsidian").mkdir(parents=True)
+
+            (ctx / "INDEX.md").write_text("# Context Index\n- [about.md](about.md)\n", encoding="utf-8")
+            (ctx / "about.md").write_text("# About\nBuilding B2B growth automation tools.\n", encoding="utf-8")
+            (ctx / "decisions.md").write_text(
+                "# Settled Decisions\n\n## 2026-04-01: Stay on Postgres\nWe kept Postgres and avoided key "
+                + "sk-" + "ant-1234567890abcdef1234.\n",
+                encoding="utf-8",
+            )
+            (ctx / "projects" / "billing.md").write_text(
+                "# Billing Service\n\nUses Stripe webhooks with Postgres ledger.\n", encoding="utf-8"
+            )
+            (ctx / "Private" / "diary.md").write_text("# Diary\nPostgres secret thoughts.\n", encoding="utf-8")
+            (ctx / ".obsidian" / "workspace.md").write_text("# Hidden\nPostgres.\n", encoding="utf-8")
+            (ctx / ".env").write_text("DATABASE_PASSWORD=should_never_read\n", encoding="utf-8")
+
+            outside = tmp / "outside.md"
+            outside.write_text("# Outside\nShould never be read via symlink.\n", encoding="utf-8")
+            (ctx / "escape.md").symlink_to(outside)
+
+            # Empty query lists key files with INDEX/about/decisions first, excluding Private, hidden, and symlink escape
+            listed = sh.search_context(home, "")
+            paths = [r["path"] for r in listed["results"]]
+            self.assertEqual(paths[:3], ["INDEX.md", "about.md", "decisions.md"])
+            self.assertIn("projects/billing.md", paths)
+            self.assertNotIn("Private/diary.md", paths)
+            self.assertNotIn(".obsidian/workspace.md", paths)
+            self.assertNotIn("escape.md", paths)
+
+            # Keyword search ranks billing.md and redacts secrets in excerpts
+            hits = sh.search_context(home, "Postgres Stripe webhooks")
+            self.assertEqual(hits["results"][0]["path"], "projects/billing.md")
+            dec_hits = sh.search_context(home, "Settled Postgres")
+            dec_entry = next(r for r in dec_hits["results"] if r["path"] == "decisions.md")
+            self.assertNotIn("1234567890abcdef", dec_entry["excerpt"])
+
+            # context_read redacts secrets and blocks traversal, non-.md, Private, and symlink escapes
+            doc = sh.read_context_file(home, "decisions.md")
+            assert doc is not None
+            self.assertIn("[redacted]", doc["content"])
+            self.assertNotIn("1234567890abcdef", doc["content"])
+
+            for bad in ("../outside.md", "/etc/passwd", ".env", "Private/diary.md", "escape.md", ".obsidian/workspace.md"):
+                self.assertIsNone(sh.read_context_file(home, bad), f"Should have rejected {bad}")
+
+            # Custom context folder via ~/.agents/context.json works through stdio MCP
+            custom_vault = tmp / "my-notes"
+            custom_vault.mkdir()
+            (custom_vault / "roadmap.md").write_text("# Q3 Roadmap\nLaunch public starter kit.\n", encoding="utf-8")
+            (home / ".agents" / "context.json").write_text(json.dumps({"path": str(custom_vault)}), encoding="utf-8")
+
+            reqs = [
+                json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "context_search", "arguments": {"query": "roadmap"}}}),
+                json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "context_read", "arguments": {"path": "roadmap.md"}}}),
+            ]
+            out = io.BytesIO()
+            sh.serve_stdio(home, inp=io.BytesIO(("\n".join(reqs) + "\n").encode("utf-8")), out=out)
+            resps = [json.loads(line) for line in out.getvalue().decode("utf-8").splitlines()]
+            self.assertFalse(resps[0]["result"]["isError"])
+            self.assertIn("roadmap.md", resps[0]["result"]["content"][0]["text"])
+            self.assertFalse(resps[1]["result"]["isError"])
+            self.assertIn("Launch public starter kit.", resps[1]["result"]["content"][0]["text"])
 
 
 if __name__ == "__main__":

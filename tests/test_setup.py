@@ -65,6 +65,9 @@ class SetupTests(unittest.TestCase):
             rep = audit.run_audit(home)
             self.assertEqual(rep["issues"], [])
             self.assertTrue(rep["shared_memory"]["index_exists"])
+            self.assertTrue(rep["context"]["exists"])
+            self.assertTrue(rep["context"]["index_exists"])
+            self.assertGreaterEqual(rep["context"]["file_count"], 4)
             self.assertIs(rep["private_memories"]["claude_auto_memory_enabled"], False)
             self.assertEqual(rep["skills"]["claude_skill_count"], 3)
             self.assertEqual(rep["skills"]["agents_skill_count"], 3)
@@ -168,12 +171,14 @@ class SetupTests(unittest.TestCase):
                 home,
                 apply=True,
                 include_session_handoff=False,
+                include_context=False,
                 repo_root=REPO_ROOT,
             )
             self.assertFalse((home / ".codex").exists())
             self.assertFalse((home / ".gemini").exists())
             self.assertFalse((home / ".claude" / "settings.json").exists())
             self.assertFalse((home / ".agents" / "mcp").exists())
+            self.assertFalse((home / ".agents" / "context").exists())
             self.assertTrue((home / ".agents" / "skills" / "reflect" / "SKILL.md").is_file())
             self.assertTrue((home / ".agents" / "skills" / "meditate" / "SKILL.md").is_file())
 
@@ -280,6 +285,35 @@ class SetupTests(unittest.TestCase):
             info = setup.inspect_machine(home)
             self.assertEqual(info["claude_private_memory_files"], 1)
             self.assertEqual(info["stray_home_instructions"], ["AGENTS.md"])
+
+    def test_custom_context_dir_pointer_and_missing_dir_preflight(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            home = tmp / "home"
+            home.mkdir()
+            notes = tmp / "existing-notes"
+            notes.mkdir()
+            (notes / "my-note.md").write_text("# My Existing Note\n", encoding="utf-8")
+
+            # Nonexistent --context-dir fails pre-flight before writing anything
+            with self.assertRaises(RuntimeError):
+                setup.run_setup(home, apply=True, context_dir=tmp / "does-not-exist", repo_root=REPO_ROOT)
+            self.assertFalse((home / ".claude" / "CLAUDE.md").exists())
+
+            # Valid --context-dir writes ~/.agents/context.json without dumping templates into notes/
+            setup.run_setup(home, apply=True, context_dir=notes, repo_root=REPO_ROOT)
+            self.assertFalse((home / ".agents" / "context").exists())
+            self.assertFalse((notes / "about.md").exists())
+            cfg = json.loads((home / ".agents" / "context.json").read_text(encoding="utf-8"))
+            self.assertEqual(Path(cfg["path"]).resolve(), notes.resolve())
+
+            # Second run with no --context-dir respects existing context.json and stays idempotent
+            second = setup.run_setup(home, apply=True, repo_root=REPO_ROOT)
+            self.assertEqual(second, [])
+            rep = audit.run_audit(home)
+            self.assertEqual(rep["issues"], [])
+            self.assertTrue(rep["context"]["is_custom"])
+            self.assertEqual(rep["context"]["file_count"], 1)
 
 
 if __name__ == "__main__":

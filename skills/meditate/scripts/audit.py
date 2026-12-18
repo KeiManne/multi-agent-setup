@@ -164,6 +164,61 @@ def audit_shared_memory(memory_dir: Path) -> dict[str, Any]:
     }
 
 
+def resolve_context_dir(home: Path) -> tuple[Path, bool]:
+    cfg_path = home / ".agents" / "context.json"
+    if cfg_path.is_file():
+        data = _safe_load_json_dict(cfg_path)
+        if data and isinstance(data.get("path"), str) and data["path"].strip():
+            p = Path(data["path"].strip()).expanduser()
+            return (p if p.is_absolute() else (home / p)), True
+    return home / ".agents" / "context", False
+
+
+def audit_context(home: Path) -> dict[str, Any]:
+    ctx_dir, is_custom = resolve_context_dir(home)
+    if not ctx_dir.is_dir():
+        return {
+            "exists": False,
+            "is_custom": is_custom,
+            "path": str(ctx_dir),
+            "index_exists": False,
+            "file_count": 0,
+            "total_bytes": 0,
+            "broken_symlinks": [],
+        }
+
+    file_count = 0
+    total_bytes = 0
+    broken_symlinks: list[str] = []
+    ignored_dirs = {"node_modules", "__pycache__", "private"}
+    for p in sorted(ctx_dir.rglob("*.md")):
+        rel_parts = p.relative_to(ctx_dir).parts
+        if any(part.startswith(".") or part.casefold() in ignored_dirs for part in rel_parts[:-1]):
+            continue
+        if rel_parts[-1].startswith("."):
+            continue
+        rel = p.relative_to(ctx_dir).as_posix()
+        if p.is_symlink() and not p.exists():
+            broken_symlinks.append(rel)
+            continue
+        if not p.is_file():
+            continue
+        file_count += 1
+        try:
+            total_bytes += p.stat().st_size
+        except OSError:
+            pass
+    return {
+        "exists": True,
+        "is_custom": is_custom,
+        "path": str(ctx_dir),
+        "index_exists": (ctx_dir / "INDEX.md").is_file(),
+        "file_count": file_count,
+        "total_bytes": total_bytes,
+        "broken_symlinks": sorted(broken_symlinks),
+    }
+
+
 def audit_private_memories(home: Path) -> dict[str, Any]:
     claude_projects = home / ".claude" / "projects"
     claude_dirs: list[dict[str, Any]] = []
@@ -377,6 +432,12 @@ def collect_issues(report: dict[str, Any]) -> list[str]:
         if sm["broken_symlinks"]:
             issues.append(f"{len(sm['broken_symlinks'])} broken memory symlink(s)")
 
+    ctx = report.get("context") or {}
+    if ctx.get("is_custom") and not ctx.get("exists"):
+        issues.append(f"Configured context directory missing: {ctx.get('path')}")
+    if ctx.get("broken_symlinks"):
+        issues.append(f"{len(ctx['broken_symlinks'])} broken context symlink(s)")
+
     sk = report["skills"]
     if sk["budget_warning"]:
         issues.append(f"Skill frontmatter budget exceeded ({sk['total_frontmatter_bytes']:,} > {sk['budget_warn_threshold']:,} bytes)")
@@ -412,6 +473,7 @@ def run_audit(home: Path, memory_dir: Path | None = None) -> dict[str, Any]:
     mem = memory_dir or (home / ".agents" / "memory")
     report: dict[str, Any] = {
         "shared_memory": audit_shared_memory(mem),
+        "context": audit_context(home),
         "private_memories": audit_private_memories(home),
         "skills": audit_skills(home),
         "instructions": audit_instructions(home),
@@ -441,6 +503,18 @@ def format_markdown(report: dict[str, Any]) -> str:
         if not sm["oversized"] and not sm["orphans"] and not sm["broken_links"] and not sm["broken_symlinks"]:
             lines.append("- Clean: no oversized files, orphans, broken links, or dangling symlinks")
 
+    ctx = report.get("context") or {}
+    lines.extend(["", "## Shared Context (Reference Knowledge)"])
+    if not ctx.get("exists"):
+        tag = "MISSING (configured in ~/.agents/context.json)" if ctx.get("is_custom") else "not configured"
+        lines.append(f"- Path: `{ctx.get('path', '')}` ({tag})")
+    else:
+        src_kind = "custom folder" if ctx.get("is_custom") else "default folder"
+        idx_lbl = "INDEX.md=ok" if ctx.get("index_exists") else "INDEX.md=none"
+        lines.append(f"- Path: `{ctx['path']}` ({src_kind}, {ctx['file_count']} Markdown files, {ctx['total_bytes']:,} bytes, {idx_lbl})")
+        if ctx.get("broken_symlinks"):
+            lines.append(f"- Broken symlinks: {', '.join(ctx['broken_symlinks'])}")
+
     pm = report["private_memories"]
     lines.extend(["", "## Harness-Private Memory Leaks"])
     lines.append(f"- Claude `autoMemoryEnabled`: `{pm['claude_auto_memory_enabled']}`")
@@ -448,6 +522,12 @@ def format_markdown(report: dict[str, Any]) -> str:
     for d in pm["claude_memory_dirs"]:
         lines.append(f"  - `{d['project']}`: {d['files']} files ({d['bytes']:,} bytes)")
     lines.append(f"- Codex memories SQLite rows (`stage1_outputs`): {pm['codex_stage1_rows']} (db_exists={pm['codex_db_exists']})")
+
+    ctx = report.get("context") or {}
+    if ctx.get("is_custom") and not ctx.get("exists"):
+        issues.append(f"Configured context directory missing: {ctx.get('path')}")
+    if ctx.get("broken_symlinks"):
+        issues.append(f"{len(ctx['broken_symlinks'])} broken context symlink(s)")
 
     sk = report["skills"]
     lines.extend(["", "## Skills Budget and Cross-Harness Parity"])

@@ -240,6 +240,7 @@ def inspect_machine(home: Path) -> dict[str, Any]:
     ins = rep["instructions"]
     pm = rep["private_memories"]
     sm = rep["shared_memory"]
+    ctx = rep["context"]
     claude_md = home / ".claude" / "CLAUDE.md"
     has_block = claude_md.is_file() and MARKER_START in claude_md.read_text(encoding="utf-8", errors="ignore")
     return {
@@ -259,6 +260,12 @@ def inspect_machine(home: Path) -> dict[str, Any]:
         "antigravity_rule_present": ins["antigravity_rule_includes_claude_md"],
         "antigravity_skills_json_configured": ins["antigravity_skills_json_configured"],
         "shared_memory_exists": sm["index_exists"],
+        "shared_context": {
+            "path": ctx["path"],
+            "exists": ctx["exists"],
+            "is_custom": ctx["is_custom"],
+            "file_count": ctx["file_count"],
+        },
         "session_handoff_mcp": {
             "script_installed": ins["session_handoff_installed"],
             "registered_in_t3": ins["session_handoff_t3"],
@@ -281,6 +288,8 @@ def run_setup(
     wire_antigravity: bool | None = None,
     wire_t3_mcp: bool = True,
     include_session_handoff: bool = True,
+    include_context: bool = True,
+    context_dir: Path | None = None,
     include_adversarial_review: bool = False,
     disable_claude_automemory: bool = False,
     repo_root: Path = REPO_ROOT,
@@ -335,6 +344,17 @@ def run_setup(
     claude_settings_data: dict[str, Any] = {}
     if disable_claude_automemory and claude_settings_path.is_file():
         claude_settings_data = _load_json_dict(claude_settings_path)
+
+    ctx_cfg_path = home / ".agents" / "context.json"
+    existing_ctx_cfg: dict[str, Any] = {}
+    if include_context and ctx_cfg_path.is_file():
+        existing_ctx_cfg = _load_json_dict(ctx_cfg_path)
+    resolved_custom_ctx: Path | None = None
+    if include_context and context_dir is not None:
+        cand = context_dir.expanduser()
+        if not cand.is_dir():
+            raise RuntimeError(f"Context directory does not exist: {cand}")
+        resolved_custom_ctx = cand.resolve()
 
     actions: list[str] = []
     timestamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -570,6 +590,46 @@ def run_setup(
                         stdout=subprocess.DEVNULL,
                     )
 
+    # 6b. Shared reference context (~/.agents/context/ or custom pointer in ~/.agents/context.json)
+    if include_context:
+        if resolved_custom_ctx is not None:
+            desired_ctx_cfg = {"path": str(resolved_custom_ctx)}
+            if existing_ctx_cfg != desired_ctx_cfg:
+                actions.append(f"point shared context at {resolved_custom_ctx} via {ctx_cfg_path}")
+                if apply:
+                    if ctx_cfg_path.is_file():
+                        _backup_file(ctx_cfg_path, backup_dir, home)
+                    _write_json_atomic(ctx_cfg_path, desired_ctx_cfg)
+        elif not (isinstance(existing_ctx_cfg.get("path"), str) and existing_ctx_cfg["path"].strip()):
+            ctx_dir = home / ".agents" / "context"
+            tmpl_ctx = repo_root / "templates" / "context"
+            created_any_ctx = False
+            if tmpl_ctx.is_dir():
+                for tmpl_file in sorted(tmpl_ctx.rglob("*.md")):
+                    rel = tmpl_file.relative_to(tmpl_ctx)
+                    dst = ctx_dir / rel
+                    if not dst.exists():
+                        actions.append(f"create starter context {dst}")
+                        created_any_ctx = True
+                        if apply:
+                            dst.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copy2(tmpl_file, dst)
+            if shutil.which("git") and not (ctx_dir / ".git").exists():
+                actions.append(f"git init local history in {ctx_dir}")
+                if apply:
+                    ctx_dir.mkdir(parents=True, exist_ok=True)
+                    subprocess.run(["git", "-C", str(ctx_dir), "init", "-b", "main"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    if created_any_ctx:
+                        subprocess.run(["git", "-C", str(ctx_dir), "add", "."], check=True, stdout=subprocess.DEVNULL)
+                        name_check = subprocess.run(["git", "-C", str(ctx_dir), "config", "user.name"], capture_output=True, text=True)
+                        email_check = subprocess.run(["git", "-C", str(ctx_dir), "config", "user.email"], capture_output=True, text=True)
+                        if name_check.stdout.strip() and email_check.stdout.strip():
+                            subprocess.run(
+                                ["git", "-C", str(ctx_dir), "-c", "commit.gpgsign=false", "commit", "-m", "Init shared context"],
+                                check=True,
+                                stdout=subprocess.DEVNULL,
+                            )
+
     # 7. Optional: disable Claude private auto-memory
     if disable_claude_automemory:
         if claude_settings_data.get("autoMemoryEnabled") is not False:
@@ -598,6 +658,8 @@ def main(argv: list[str] | None = None) -> int:
     agy_grp.add_argument("--no-antigravity", dest="wire_antigravity", action="store_false", help="Skip Antigravity wiring")
     parser.add_argument("--skip-t3-mcp", action="store_true", help="Skip writing ~/.t3/userdata/settings.json (use t3_mcp_server_update when running inside T3)")
     parser.add_argument("--no-session-handoff", action="store_true", help="Skip installing the session-handoff MCP server")
+    parser.add_argument("--context-dir", type=Path, default=None, help="Point shared context at an existing Markdown folder (writes ~/.agents/context.json)")
+    parser.add_argument("--no-context", action="store_true", help="Skip creating the starter ~/.agents/context/ folder")
     parser.add_argument("--include-adversarial-review", action="store_true", help="Also install the adversarial-review skill")
     parser.add_argument("--disable-claude-automemory", action="store_true", help="Set autoMemoryEnabled=false in ~/.claude/settings.json")
     parser.add_argument("--json", action="store_true", help="JSON output (for --inspect)")
@@ -623,6 +685,8 @@ def main(argv: list[str] | None = None) -> int:
             wire_antigravity=args.wire_antigravity,
             wire_t3_mcp=not args.skip_t3_mcp,
             include_session_handoff=not args.no_session_handoff,
+            include_context=not args.no_context,
+            context_dir=args.context_dir,
             include_adversarial_review=args.include_adversarial_review,
             disable_claude_automemory=args.disable_claude_automemory,
         )

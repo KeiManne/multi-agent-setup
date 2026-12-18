@@ -20,13 +20,14 @@ python3 ~/.agents/skills/meditate/scripts/audit.py
 
 This reports:
 - `~/.agents/memory/` file counts, size violations (hard cap: 60 lines or 4,096 bytes), unindexed orphans, broken index links, and dangling symlinks
+- `~/.agents/context/` (or custom folder in `~/.agents/context.json`) health and dangling symlinks (no 60-line cap; reference knowledge is read on demand)
 - Stray harness-private memories (`~/.claude/projects/*/memory/`, `~/.codex/memories_*.sqlite`), whether Claude `autoMemoryEnabled` is off, and stray home-root files (`~/AGENTS.md`, `~/CLAUDE.md`)
 - Skill parity and broken symlinks across `~/.claude/skills/` (Claude + Antigravity) and `~/.agents/skills/` (Codex)
 - Total YAML frontmatter byte budget across installed skills, flagging when the pool exceeds 50 KB and listing the heaviest descriptions
 - Global instruction size (`~/.claude/CLAUDE.md`) and Codex/Antigravity wiring status
 
 ### 2. Inspect for the five harms
-Read `~/.agents/memory/`, `~/.claude/CLAUDE.md`, and active workspace `AGENTS.md` files. For deeper audits, spawn a read-only opposing-model-family reviewer via T3 `delegate_task`. Flag items across five categories:
+Read `~/.agents/memory/`, `~/.claude/CLAUDE.md`, active workspace `AGENTS.md` files, and check `~/.agents/context/` for stale or finished project briefs. For deeper audits, spawn a read-only opposing-model-family reviewer via T3 `delegate_task`. Flag items across five categories:
 
 1. **Overfitting:** a one-off session tweak elevated into a rigid global rule, or a giant single-project plan dump sitting in memory and biasing unrelated tasks.
 2. **Contradictions:** two rules or memories giving opposite instructions (for example, conflicting merge policies or tool preferences).

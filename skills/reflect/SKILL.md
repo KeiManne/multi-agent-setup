@@ -34,10 +34,10 @@ If the lesson changes how a skill works (process, output bar, edge cases, or tri
 ### 3. Repo `AGENTS.md` (plus `CLAUDE.md` holding `@AGENTS.md`)
 Codebase invariants, build/test commands, and repo-specific traps for repos you own. For shared team repos, do not leave personal machine quirks as uncommitted team diffs; route those to Tier 4 unless opening a PR.
 
-### 4. Shared operational memory (`~/.agents/memory/`)
-Cross-tool operational knowledge readable by Claude, Codex, and Antigravity: local machine quirks, deploy/merge traps, MCP workarounds, and cross-project preferences.
-- One topic per lowercase hyphenated file (for example, `machine.md`, `preferences.md`, `repos.md`).
-- Keep every file concise: target 50 lines or fewer, hard ceiling 60 lines and 4,096 bytes. Bullets over prose, no preamble, no session transcripts or multi-page plans.
+### 4. Shared operational memory (`~/.agents/memory/`) vs reference context (`~/.agents/context/`)
+Keep behavioural rules strictly separated from reference background knowledge:
+- **Operational traps and rules (`~/.agents/memory/`):** local machine quirks, deploy/merge traps, MCP workarounds, and cross-project preferences. One topic per lowercase hyphenated file (`machine.md`, `preferences.md`, `repos.md`). Keep every file under 50 lines (hard ceiling 60 lines and 4,096 bytes). Bullets over prose, no session transcripts or multi-page plans.
+- **Reference knowledge and settled decisions (`~/.agents/context/` or `~/.agents/context.json`):** durable project briefs (`projects/<name>.md`), architecture/product decisions (`decisions.md`), and role/team context (`about.md`). Loaded on demand via `context_search` / `context_read`, so it never bloats everyday operational memory.
 - Never write durable cross-tool notes to `~/.claude/projects/*/memory/` or Codex's private memory store.
 
 ### 5. Working continuity (`~/.agents/memory/HANDOFF.md`)

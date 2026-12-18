@@ -71,8 +71,10 @@ class SetupTests(unittest.TestCase):
             self.assertIs(rep["private_memories"]["claude_auto_memory_enabled"], False)
             self.assertEqual(rep["skills"]["claude_skill_count"], 3)
             self.assertEqual(rep["skills"]["agents_skill_count"], 3)
-            self.assertTrue(rep["instructions"]["codex_agents_links_to_claude_md"])
-            self.assertTrue(rep["instructions"]["antigravity_rule_includes_claude_md"])
+            self.assertTrue(rep["instructions"]["agents_md_exists"])
+            self.assertTrue(rep["instructions"]["claude_md_links_to_canonical"])
+            self.assertTrue(rep["instructions"]["codex_agents_links_to_canonical"])
+            self.assertTrue(rep["instructions"]["antigravity_rule_includes_canonical"])
             self.assertTrue(rep["instructions"]["antigravity_skills_json_configured"])
             self.assertTrue(rep["instructions"]["session_handoff_installed"])
             self.assertTrue(rep["instructions"]["session_handoff_t3"])
@@ -120,10 +122,14 @@ class SetupTests(unittest.TestCase):
 
             setup.run_setup(home, apply=True, disable_claude_automemory=True, repo_root=REPO_ROOT)
 
-            # Dotfiles symlink preserved and target updated
+            # Dotfiles symlink preserved for BOTH ~/.claude/CLAUDE.md and ~/.agents/AGENTS.md
             self.assertTrue((home / ".claude" / "CLAUDE.md").is_symlink())
+            self.assertTrue((home / ".agents" / "AGENTS.md").is_symlink())
+            self.assertEqual((home / ".agents" / "AGENTS.md").resolve(), dot_claude.resolve())
             self.assertIn("Always use pnpm.", dot_claude.read_text())
             self.assertIn(setup.MARKER_START, dot_claude.read_text())
+            # Re-run must be completely idempotent
+            self.assertEqual(setup.run_setup(home, apply=True, disable_claude_automemory=True, repo_root=REPO_ROOT), [])
 
             # File modes 0600 preserved
             self.assertEqual(os.stat(t3_settings).st_mode & 0o777, 0o600)
@@ -298,6 +304,7 @@ class SetupTests(unittest.TestCase):
             # Nonexistent --context-dir fails pre-flight before writing anything
             with self.assertRaises(RuntimeError):
                 setup.run_setup(home, apply=True, context_dir=tmp / "does-not-exist", repo_root=REPO_ROOT)
+            self.assertFalse((home / ".agents" / "AGENTS.md").exists())
             self.assertFalse((home / ".claude" / "CLAUDE.md").exists())
 
             # Valid --context-dir writes ~/.agents/context.json without dumping templates into notes/
@@ -314,6 +321,32 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(rep["issues"], [])
             self.assertTrue(rep["context"]["is_custom"])
             self.assertEqual(rep["context"]["file_count"], 1)
+
+    def test_migrates_existing_regular_claude_md_to_central_agents_md(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / "home"
+            (home / ".claude").mkdir(parents=True)
+            claude_md = home / ".claude" / "CLAUDE.md"
+            claude_md.write_text("# Personal Claude Rules\nPrefer ripgrep.\n", encoding="utf-8")
+            os.chmod(claude_md, 0o600)
+
+            dry = setup.run_setup(home, apply=False, include_session_handoff=False, repo_root=REPO_ROOT)
+            self.assertTrue(any("migrate (backup)" in a and "CLAUDE.md" in a for a in dry))
+
+            setup.run_setup(home, apply=True, include_session_handoff=False, repo_root=REPO_ROOT)
+            agents_md = home / ".agents" / "AGENTS.md"
+            self.assertTrue(agents_md.is_file() and not agents_md.is_symlink())
+            self.assertTrue(claude_md.is_symlink())
+            self.assertEqual(claude_md.resolve(), agents_md.resolve())
+            self.assertEqual(os.stat(agents_md).st_mode & 0o777, 0o600)
+            txt = agents_md.read_text(encoding="utf-8")
+            self.assertIn("Prefer ripgrep.", txt)
+            self.assertIn(setup.MARKER_START, txt)
+
+            # Second run must be completely idempotent and pass strict audit
+            self.assertEqual(setup.run_setup(home, apply=True, include_session_handoff=False, repo_root=REPO_ROOT), [])
+            rep = audit.run_audit(home)
+            self.assertEqual(rep["issues"], [])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 # Multi-Agent Setup
 
+![Shared context across every agent](assets/cover.png)
+
 A minimal, file-based setup for running Claude, Codex, and Antigravity (especially inside [T3 Code](https://t3.codes)) with shared instructions, shared skills, shared operational memory, a lightweight local context folder, and automatic cross-harness session pickup ("continue X" from any thread or app without saving first). Zero background daemons and zero external dependencies.
 
 ## Quick start (let your agent set it up)
@@ -18,7 +20,8 @@ Your agent will inspect what is already installed on your Mac, ask a few short q
   T3 Code / Claude Code / Codex / Antigravity
           │              │               │
           ▼              ▼               ▼
-  ~/.claude/CLAUDE.md ◄── symlink (~/.codex/AGENTS.md)
+  ~/.agents/AGENTS.md ◄── symlink (~/.claude/CLAUDE.md)
+                      ◄── symlink (~/.codex/AGENTS.md)
                       ◄── Antigravity plugin rule (~/.gemini/config/plugins/multi-agent/rules/AGENTS.md)
           │
           ├── ~/.agents/skills/              (symlinked to ~/.claude/skills/ + Antigravity skills.json)
@@ -36,7 +39,7 @@ Your agent will inspect what is already installed on your Mac, ask a few short q
           └── <repo>/AGENTS.md               (repo invariants, plus CLAUDE.md containing @AGENTS.md)
 ```
 
-1. **One global instructions file (`~/.claude/CLAUDE.md`).** Claude reads it directly, Codex reads it through a symlink at `~/.codex/AGENTS.md`, and Antigravity loads it through a dedicated plugin at `~/.gemini/config/plugins/multi-agent/`. Edit one file and every agent updates together.
+1. **One canonical global instructions file (`~/.agents/AGENTS.md`).** Everything shared lives under `~/.agents/`. Claude Code reads `~/.agents/AGENTS.md` through a symlink at `~/.claude/CLAUDE.md`, Codex reads it through `~/.codex/AGENTS.md`, and Antigravity loads it through a dedicated plugin at `~/.gemini/config/plugins/multi-agent/`. Edit one file and every agent updates together. (If you already have a `~/.claude/CLAUDE.md`, `setup.py` backs it up and migrates it cleanly, or preserves existing dotfiles symlinks.)
 2. **One shared skills folder (`~/.agents/skills/`).** Skills live once and symlink into `~/.claude/skills/`, which Antigravity also reads via `~/.gemini/config/skills.json`.
 3. **One read-on-demand MCP (`~/.agents/mcp/session_handoff.py`).** Handles both **live session pickup** (`session_find`, `session_recent`, `session_read`, `handoff_save` across T3 Code, Claude Code, Codex, and Antigravity) and **on-demand context lookup** (`context_search`, `context_read` over your local context folder), with automatic secret redaction and zero background timers. Also works directly from the CLI (`--recent`, `--find`, `--read`, `--context-search`, `--context-read`).
 4. **One tight operational memory folder (`~/.agents/memory/`).** Rules, deploy traps, and preferences tracked in a local git repo, capped at 60 lines and 4,096 bytes per file so context stays sharp. Pass `--disable-claude-automemory` (recommended during setup) to set `"autoMemoryEnabled": false` in `~/.claude/settings.json` so durable rules stop getting trapped where Codex and Antigravity cannot see them.
@@ -48,7 +51,7 @@ Your agent will inspect what is already installed on your Mac, ask a few short q
 
 ## Optional advanced blueprints (`optional/`)
 
-The core setup above is complete on its own and intentionally stays zero-dependency. If you later outgrow plain Markdown files and want a full Obsidian + LLM Wiki + local hybrid search (`qmd`) + read-only `brain` MCP + automated capture feeds setup, see the strictly opt-in, atomic blueprints in [optional/obsidian-brain/](optional/obsidian-brain/README.md). Agents following `SETUP.md` will never install anything from `optional/` unless you explicitly ask for a specific module.
+The core setup above is complete on its own and intentionally stays zero-dependency. If you later outgrow plain Markdown files and want a full Obsidian + LLM Wiki + local hybrid search (`qmd`) + read-only `brain` MCP + automated capture feeds setup, see the strictly opt-in, atomic blueprints in [optional/obsidian-brain/](optional/obsidian-brain/README.md) (inspired by [Andrej Karpathy's LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) and [Steph Ango's (kepano) Obsidian vault template](https://stephango.com/vault)). Agents following `SETUP.md` will never install anything from `optional/` unless you explicitly ask for a specific module.
 
 ## Privacy and scope
 

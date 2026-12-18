@@ -114,19 +114,20 @@ class AuditTests(unittest.TestCase):
 
             # Without plugin.json, rule is NOT considered active
             rep = run_audit(home)
-            self.assertFalse(rep["instructions"]["antigravity_rule_includes_claude_md"])
+            self.assertFalse(rep["instructions"]["antigravity_rule_includes_canonical"])
 
-            # Adding plugin.json activates it
+            # Adding plugin.json activates it (even on legacy ~/.claude/CLAUDE.md-only home)
             (pdir / "plugin.json").write_text(json.dumps({"name": "migrated-settings"}))
             rep = run_audit(home)
-            self.assertTrue(rep["instructions"]["antigravity_rule_includes_claude_md"])
+            self.assertEqual(rep["instructions"]["canonical_label"], "~/.claude/CLAUDE.md")
+            self.assertTrue(rep["instructions"]["antigravity_rule_includes_canonical"])
 
             # Disabling in config.json turns it off again
             (home / ".gemini" / "config" / "config.json").write_text(
                 json.dumps({"plugins": {"migrated-settings": {"enabled": False}}})
             )
             rep = run_audit(home)
-            self.assertFalse(rep["instructions"]["antigravity_rule_includes_claude_md"])
+            self.assertFalse(rep["instructions"]["antigravity_rule_includes_canonical"])
 
             # ~/.claude.json session-handoff registration is detected
             (home / ".claude.json").write_text(json.dumps({"mcpServers": {"session-handoff": {"command": "python3"}}}))

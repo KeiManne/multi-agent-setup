@@ -326,10 +326,27 @@ def audit_skills(home: Path) -> dict[str, Any]:
 
 
 def audit_instructions(home: Path) -> dict[str, Any]:
+    central_agents = home / ".agents" / "AGENTS.md"
     global_claude = home / ".claude" / "CLAUDE.md"
     codex_agents = home / ".codex" / "AGENTS.md"
     gemini_cfg = home / ".gemini" / "config"
     agy_skills_json = gemini_cfg / "skills.json"
+
+    if central_agents.is_file():
+        canonical = central_agents
+        canonical_label = "~/.agents/AGENTS.md"
+    elif global_claude.is_file():
+        canonical = global_claude
+        canonical_label = "~/.claude/CLAUDE.md"
+    else:
+        canonical = central_agents
+        canonical_label = "~/.agents/AGENTS.md"
+
+    canonical_exists = canonical.is_file()
+    canonical_resolved = canonical.resolve() if canonical_exists else None
+
+    claude_ok = bool(canonical_resolved and global_claude.exists() and global_claude.resolve() == canonical_resolved)
+    codex_ok = bool(canonical_resolved and codex_agents.exists() and codex_agents.resolve() == canonical_resolved)
 
     stray_home_instructions = [
         name for name in ("AGENTS.md", "CLAUDE.md") if (home / name).exists() or (home / name).is_symlink()
@@ -342,10 +359,18 @@ def audit_instructions(home: Path) -> dict[str, Any]:
         agy_skills_ok = any(isinstance(e, dict) and e.get("path") in want_paths for e in skills_data["entries"])
 
     # Antigravity global rule: check enabled plugins (with plugin.json) or global GEMINI.md / AGENTS.md
-    claude_md_str = str(global_claude)
+    rule_targets = {str(canonical)}
+    if canonical_resolved:
+        rule_targets.add(str(canonical_resolved))
+    if claude_ok:
+        rule_targets.add(str(global_claude))
+
+    def _mentions_canonical(text: str) -> bool:
+        return any(t in text for t in rule_targets)
+
     agy_rule_ok = False
     for direct in (gemini_cfg / "GEMINI.md", gemini_cfg / "AGENTS.md"):
-        if direct.is_file() and claude_md_str in direct.read_text(encoding="utf-8", errors="ignore"):
+        if direct.is_file() and _mentions_canonical(direct.read_text(encoding="utf-8", errors="ignore")):
             agy_rule_ok = True
     enabled_plugins = _antigravity_enabled_plugins(gemini_cfg)
     if not agy_rule_ok:
@@ -354,7 +379,7 @@ def audit_instructions(home: Path) -> dict[str, Any]:
             if not rdir.is_dir():
                 continue
             for rfile in rdir.glob("*.md"):
-                if rfile.is_file() and claude_md_str in rfile.read_text(encoding="utf-8", errors="ignore"):
+                if rfile.is_file() and _mentions_canonical(rfile.read_text(encoding="utf-8", errors="ignore")):
                     agy_rule_ok = True
                     break
             if agy_rule_ok:
@@ -377,10 +402,10 @@ def audit_instructions(home: Path) -> dict[str, Any]:
         toml_txt = codex_cfg.read_text(encoding="utf-8", errors="ignore")
         codex_has_mcp = bool(
             re.search(
-                rf'(?m)^\[mcp_servers\.(?:{re.escape(MCP_NAME)}|"{re.escape(MCP_NAME)}")\]\s*(?:#.*)?$',
+                rf'(?m)^[ \t]*\[mcp_servers\.(?:{re.escape(MCP_NAME)}|"{re.escape(MCP_NAME)}")\][ \t]*(?:#.*)?$',
                 toml_txt,
             )
-            or re.search(rf'(?m)^mcp_servers\.(?:{re.escape(MCP_NAME)}|"{re.escape(MCP_NAME)}")\s*=', toml_txt)
+            or re.search(rf'(?m)^[ \t]*mcp_servers\.(?:{re.escape(MCP_NAME)}|"{re.escape(MCP_NAME)}")[ \t]*=', toml_txt)
         )
 
     agy_has_mcp = False
@@ -394,17 +419,25 @@ def audit_instructions(home: Path) -> dict[str, Any]:
                 agy_has_mcp = True
                 break
 
+    canonical_lines = len(canonical.read_text(encoding="utf-8", errors="ignore").splitlines()) if canonical_exists else 0
+    canonical_bytes = canonical.stat().st_size if canonical_exists else 0
+
     return {
+        "canonical_path": str(canonical),
+        "canonical_label": canonical_label,
+        "canonical_exists": canonical_exists,
+        "canonical_lines": canonical_lines,
+        "canonical_bytes": canonical_bytes,
+        "agents_md_exists": central_agents.is_file(),
         "claude_md_exists": global_claude.is_file(),
-        "claude_md_lines": len(global_claude.read_text(encoding="utf-8", errors="ignore").splitlines()) if global_claude.is_file() else 0,
-        "claude_md_bytes": global_claude.stat().st_size if global_claude.is_file() else 0,
+        "claude_md_links_to_canonical": claude_ok,
         "t3_dir_exists": (home / ".t3").is_dir(),
         "t3_settings_exists": t3_settings.is_file(),
         "claude_dir_exists": (home / ".claude").is_dir(),
         "codex_dir_exists": (home / ".codex").is_dir(),
-        "codex_agents_links_to_claude_md": codex_agents.is_symlink() and codex_agents.resolve() == global_claude.resolve() if global_claude.exists() else False,
+        "codex_agents_links_to_canonical": codex_ok,
         "antigravity_dir_exists": (home / ".gemini").is_dir(),
-        "antigravity_rule_includes_claude_md": agy_rule_ok,
+        "antigravity_rule_includes_canonical": agy_rule_ok,
         "antigravity_skills_json_configured": agy_skills_ok,
         "session_handoff_installed": mcp_script.is_file(),
         "session_handoff_t3": t3_has_mcp,
@@ -449,12 +482,14 @@ def collect_issues(report: dict[str, Any]) -> list[str]:
         issues.append(f"{len(sk['agents_only_missing_in_claude'])} skill(s) in ~/.agents/skills missing in Claude")
 
     ins = report["instructions"]
-    if not ins["claude_md_exists"]:
-        issues.append("~/.claude/CLAUDE.md is missing")
-    if ins["codex_dir_exists"] and not ins["codex_agents_links_to_claude_md"]:
-        issues.append("~/.codex/AGENTS.md is not symlinked to ~/.claude/CLAUDE.md")
-    if ins["antigravity_dir_exists"] and not ins["antigravity_rule_includes_claude_md"]:
-        issues.append("Antigravity global rule does not include ~/.claude/CLAUDE.md")
+    if not ins["canonical_exists"]:
+        issues.append("Global instructions file (~/.agents/AGENTS.md) is missing")
+    elif ins["claude_dir_exists"] and not ins["claude_md_links_to_canonical"]:
+        issues.append(f"~/.claude/CLAUDE.md does not link to {ins['canonical_label']}")
+    if ins["codex_dir_exists"] and not ins["codex_agents_links_to_canonical"]:
+        issues.append(f"~/.codex/AGENTS.md does not link to {ins['canonical_label']}")
+    if ins["antigravity_dir_exists"] and not ins["antigravity_rule_includes_canonical"]:
+        issues.append(f"Antigravity global rule does not include {ins['canonical_label']}")
     if ins["antigravity_dir_exists"] and not ins["antigravity_skills_json_configured"]:
         issues.append("Antigravity skills.json is not configured")
     if ins["session_handoff_installed"]:
@@ -547,12 +582,13 @@ def format_markdown(report: dict[str, Any]) -> str:
 
     ins = report["instructions"]
     lines.extend(["", "## Global Instructions Wiring"])
-    codex_status = "ok" if ins["codex_agents_links_to_claude_md"] else ("NOT LINKED" if ins["codex_dir_exists"] else "not installed")
-    agy_rule_status = "ok" if ins["antigravity_rule_includes_claude_md"] else ("MISSING" if ins["antigravity_dir_exists"] else "not installed")
+    claude_status = "ok" if ins["claude_md_links_to_canonical"] else ("NOT LINKED" if ins["claude_dir_exists"] else "not installed")
+    codex_status = "ok" if ins["codex_agents_links_to_canonical"] else ("NOT LINKED" if ins["codex_dir_exists"] else "not installed")
+    agy_rule_status = "ok" if ins["antigravity_rule_includes_canonical"] else ("MISSING" if ins["antigravity_dir_exists"] else "not installed")
     agy_skills_status = "ok" if ins["antigravity_skills_json_configured"] else ("MISSING" if ins["antigravity_dir_exists"] else "not installed")
     lines.append(
-        f"- `~/.claude/CLAUDE.md`: {ins['claude_md_lines']} lines ({ins['claude_md_bytes']:,} bytes) | "
-        f"Codex symlink={codex_status} | Antigravity rule={agy_rule_status} | Antigravity skills={agy_skills_status}"
+        f"- Canonical (`{ins['canonical_label']}`): {ins['canonical_lines']} lines ({ins['canonical_bytes']:,} bytes) | "
+        f"Claude={claude_status} | Codex={codex_status} | Antigravity rule={agy_rule_status} | Antigravity skills={agy_skills_status}"
     )
     lines.append(
         f"- `session-handoff` MCP: script={'ok' if ins['session_handoff_installed'] else 'not installed'} | "

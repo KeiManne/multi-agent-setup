@@ -4,6 +4,8 @@
 
 This is a high-level, sanitized blueprint for scaling `~/.agents/context/` into a full LLM-maintained personal knowledge vault in Obsidian, backed by local hybrid search and a read-only `brain` MCP server shared across T3 Code, Claude Code, Codex, Antigravity, and Claude Desktop.
 
+**Credits and lineage:** this architecture builds directly on [Andrej Karpathy's LLM Wiki / personal knowledge base pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) ([practical write-up](https://x.com/karpathy/status/2039805659525644595)), [Steph Ango's (kepano) Obsidian vault template](https://stephango.com/vault) ([kepano-obsidian](https://github.com/kepano/kepano-obsidian)), and Google Cloud's [Open Knowledge Format (OKF v0.1)](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf).
+
 ## When to upgrade to this
 
 Stay on the core `~/.agents/context/` setup if you have fewer than ~50 Markdown notes. Reach for these modules when you have hundreds or thousands of notes, want Obsidian as your reading and capture UI, or want agents to synthesise durable wiki pages with strict source citations and local semantic search.
@@ -32,11 +34,10 @@ Each module below stands on its own. You can adopt Module 1 alone (pure Obsidian
 3. **[03-feeds-and-ingestion.md](03-feeds-and-ingestion.md):** Automated searchable-only feeds (voice dictations, archived coding sessions and AI chats, messaging, bookmarks) kept cleanly outside the compiled wiki.
 4. **[04-integrity-and-automation.md](04-integrity-and-automation.md):** Deterministic integrity validator, broken-link repair, sync-conflict/shrinkage guards, and scheduled `"process my inbox"` automation.
 
-## Lineage
+## Credits and references
 
-Built on three public ideas:
-- **Andrej Karpathy, "LLM Wiki"** ([gist](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)): compiling raw notes into a persistent interlinked Markdown wiki rather than re-deriving synthesis from scratch on every query.
-- **Steph Ango (kepano), Obsidian vault template** ([stephango.com/vault](https://stephango.com/vault)): flat frontmatter categories and Obsidian Bases views.
+- **Andrej Karpathy, "LLM Wiki" & "LLM knowledge bases"** ([gist](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f), [post](https://x.com/karpathy/status/2039805659525644595)): the core brain pattern of compiling immutable raw notes into a persistent interlinked Markdown wiki instead of re-deriving synthesis from scratch on every query ("Obsidian is the IDE, the LLM is the programmer, and the wiki is the codebase").
+- **Steph Ango (kepano), Obsidian vault template** ([stephango.com/vault](https://stephango.com/vault), [github.com/kepano/kepano-obsidian](https://github.com/kepano/kepano-obsidian)): the flat frontmatter category taxonomy and Obsidian Bases views that make notes browsable without rigid nested folders.
 - **Google Cloud, Open Knowledge Format (OKF v0.1)** ([spec](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf)): portable Markdown + YAML frontmatter conventions for agent-readable knowledge bases.
 
 ## Opt-in prompt (only if you want your agent to build this)

@@ -24,15 +24,15 @@ This reports:
 - Stray harness-private memories (`~/.claude/projects/*/memory/`, `~/.codex/memories_*.sqlite`), whether Claude `autoMemoryEnabled` is off, and stray home-root files (`~/AGENTS.md`, `~/CLAUDE.md`)
 - Skill parity and broken symlinks across `~/.claude/skills/` (Claude + Antigravity) and `~/.agents/skills/` (Codex)
 - Total YAML frontmatter byte budget across installed skills, flagging when the pool exceeds 50 KB and listing the heaviest descriptions
-- Global instruction size (`~/.claude/CLAUDE.md`) and Codex/Antigravity wiring status
+- Global instruction size (`~/.agents/AGENTS.md` or legacy `~/.claude/CLAUDE.md`) and Claude/Codex/Antigravity wiring status
 
 ### 2. Inspect for the five harms
-Read `~/.agents/memory/`, `~/.claude/CLAUDE.md`, active workspace `AGENTS.md` files, and check `~/.agents/context/` for stale or finished project briefs. For deeper audits, spawn a read-only opposing-model-family reviewer via T3 `delegate_task`. Flag items across five categories:
+Read `~/.agents/memory/`, `~/.agents/AGENTS.md` (or `~/.claude/CLAUDE.md`), active workspace `AGENTS.md` files, and check `~/.agents/context/` for stale or finished project briefs. For deeper audits, spawn a read-only opposing-model-family reviewer via T3 `delegate_task`. Flag items across five categories:
 
 1. **Overfitting:** a one-off session tweak elevated into a rigid global rule, or a giant single-project plan dump sitting in memory and biasing unrelated tasks.
 2. **Contradictions:** two rules or memories giving opposite instructions (for example, conflicting merge policies or tool preferences).
 3. **Stale or superseded content:** rules referencing completed projects, old tool versions, or replaced workflows.
-4. **Duplicates:** rules already enforced by code, tests, linters, skills, or `~/.claude/CLAUDE.md` that still linger in memory notes.
+4. **Duplicates:** rules already enforced by code, tests, linters, skills, or `~/.agents/AGENTS.md` that still linger in memory notes.
 5. **Budget hogs and dead tooling:** bloated skill descriptions causing harness eviction, unused skill packs, broken symlinks, or inactive scripts.
 
 ### 3. Check for structural promotions

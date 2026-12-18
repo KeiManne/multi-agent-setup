@@ -35,7 +35,7 @@ def _extract_marked_block(text: str) -> str:
     return m.group(0)
 
 
-def _merge_claude_md(existing: str | None, template_text: str) -> tuple[str, str]:
+def _merge_instructions(existing: str | None, template_text: str, label: str = "~/.agents/AGENTS.md") -> tuple[str, str]:
     """Return (new_content, action_description)."""
     if existing is None:
         return template_text, "create"
@@ -43,12 +43,12 @@ def _merge_claude_md(existing: str | None, template_text: str) -> tuple[str, str
     has_end = MARKER_END in existing
     if has_start != has_end:
         raise RuntimeError(
-            f"Found unmatched marker ({MARKER_START} / {MARKER_END}) in ~/.claude/CLAUDE.md; fix the marker pair before re-running."
+            f"Found unmatched marker ({MARKER_START} / {MARKER_END}) in {label}; fix the marker pair before re-running."
         )
     block = _extract_marked_block(template_text)
     if has_start and has_end:
         if existing.index(MARKER_START) > existing.index(MARKER_END):
-            raise RuntimeError("Found reversed multi-agent markers in ~/.claude/CLAUDE.md; fix them before re-running.")
+            raise RuntimeError(f"Found reversed multi-agent markers in {label}; fix them before re-running.")
         updated = re.sub(
             rf"{re.escape(MARKER_START)}.*?{re.escape(MARKER_END)}",
             lambda _: block,
@@ -241,8 +241,8 @@ def inspect_machine(home: Path) -> dict[str, Any]:
     pm = rep["private_memories"]
     sm = rep["shared_memory"]
     ctx = rep["context"]
-    claude_md = home / ".claude" / "CLAUDE.md"
-    has_block = claude_md.is_file() and MARKER_START in claude_md.read_text(encoding="utf-8", errors="ignore")
+    canonical_path = Path(ins["canonical_path"])
+    has_block = canonical_path.is_file() and MARKER_START in canonical_path.read_text(encoding="utf-8", errors="ignore")
     return {
         "home": str(home),
         "harnesses_detected": {
@@ -251,13 +251,15 @@ def inspect_machine(home: Path) -> dict[str, Any]:
             "codex": ins["codex_dir_exists"],
             "antigravity": ins["antigravity_dir_exists"],
         },
-        "global_claude_md": {
-            "exists": ins["claude_md_exists"],
-            "lines": ins["claude_md_lines"],
+        "global_instructions": {
+            "canonical": ins["canonical_label"],
+            "exists": ins["canonical_exists"],
+            "lines": ins["canonical_lines"],
             "has_multi_agent_block": has_block,
+            "claude_linked": ins["claude_md_links_to_canonical"],
+            "codex_linked": ins["codex_agents_links_to_canonical"],
+            "antigravity_rule_present": ins["antigravity_rule_includes_canonical"],
         },
-        "codex_agents_linked": ins["codex_agents_links_to_claude_md"],
-        "antigravity_rule_present": ins["antigravity_rule_includes_claude_md"],
         "antigravity_skills_json_configured": ins["antigravity_skills_json_configured"],
         "shared_memory_exists": sm["index_exists"],
         "shared_context": {
@@ -299,20 +301,37 @@ def run_setup(
     if wire_antigravity is None:
         wire_antigravity = (home / ".gemini").is_dir()
 
+    agents_dir = home / ".agents"
+    agents_md = agents_dir / "AGENTS.md"
     claude_dir = home / ".claude"
     claude_md = claude_dir / "CLAUDE.md"
-    template_claude = (repo_root / "templates" / "CLAUDE.md.tmpl").read_text(encoding="utf-8")
-    dst_mcp = home / ".agents" / "mcp" / "session_handoff.py"
+    template_agents = (repo_root / "templates" / "AGENTS.md.tmpl").read_text(encoding="utf-8")
+    dst_mcp = agents_dir / "mcp" / "session_handoff.py"
     py_cmd = _python_bin()
     py_args = ["-B", str(dst_mcp)]
 
     # Pre-flight validation: verify all existing configs and skill dirs before writing anything
-    for sdir in (home / ".agents" / "skills", home / ".claude" / "skills"):
+    for sdir in (agents_dir / "skills", claude_dir / "skills"):
         if sdir.is_symlink() and not sdir.exists():
             raise RuntimeError(f"Found dangling symlink at {sdir}; fix or remove it before running setup.")
+    if agents_md.is_symlink() and not agents_md.exists():
+        raise RuntimeError(f"Found dangling symlink at {agents_md}; fix or remove it before running setup.")
 
-    existing_claude = claude_md.read_text(encoding="utf-8") if claude_md.is_file() else None
-    new_claude, claude_mode = _merge_claude_md(existing_claude, template_claude)
+    migrating_claude = False
+    dotfiles_target: Path | None = None
+    if agents_md.is_file():
+        existing_instructions = agents_md.read_text(encoding="utf-8")
+        new_instructions, instr_mode = _merge_instructions(existing_instructions, template_agents, str(agents_md))
+    elif claude_md.is_symlink() and claude_md.is_file():
+        dotfiles_target = claude_md.resolve()
+        existing_instructions = claude_md.read_text(encoding="utf-8")
+        new_instructions, instr_mode = _merge_instructions(existing_instructions, template_agents, str(claude_md))
+    elif claude_md.is_file():
+        migrating_claude = True
+        existing_instructions = claude_md.read_text(encoding="utf-8")
+        new_instructions, instr_mode = _merge_instructions(existing_instructions, template_agents, str(claude_md))
+    else:
+        new_instructions, instr_mode = _merge_instructions(None, template_agents, str(agents_md))
 
     agy_skills_json = home / ".gemini" / "config" / "skills.json"
     agy_skills_data: dict[str, Any] = {"entries": []}
@@ -360,20 +379,58 @@ def run_setup(
     timestamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     backup_dir = home / ".agents" / "backups" / timestamp
 
-    # 1. ~/.claude/CLAUDE.md
-    if claude_mode != "unchanged":
-        actions.append(f"{claude_mode} {claude_md}")
+    # 1. Canonical ~/.agents/AGENTS.md + ~/.claude/CLAUDE.md symlink
+    if dotfiles_target is not None:
+        actions.append(f"symlink {agents_md} -> {dotfiles_target}")
         if apply:
-            claude_dir.mkdir(parents=True, exist_ok=True)
-            if claude_md.is_file():
-                _backup_file(claude_md, backup_dir, home)
-            _write_text_atomic(claude_md, new_claude)
+            agents_dir.mkdir(parents=True, exist_ok=True)
+            os.symlink(dotfiles_target, agents_md)
+        if instr_mode != "unchanged":
+            actions.append(f"{instr_mode} {dotfiles_target} (via {agents_md})")
+            if apply:
+                _backup_file(dotfiles_target, backup_dir, home)
+                _write_text_atomic(agents_md, new_instructions)
+    elif migrating_claude:
+        actions.append(f"migrate (backup) {claude_md} -> {agents_md} and symlink {claude_md} -> {agents_md}")
+        if apply:
+            agents_dir.mkdir(parents=True, exist_ok=True)
+            _backup_file(claude_md, backup_dir, home)
+            _write_text_atomic(agents_md, new_instructions)
+            shutil.copymode(claude_md, agents_md)
+            claude_md.unlink()
+            os.symlink(agents_md, claude_md)
+    else:
+        if instr_mode != "unchanged":
+            actions.append(f"{instr_mode} {agents_md}")
+            if apply:
+                agents_dir.mkdir(parents=True, exist_ok=True)
+                if agents_md.is_file():
+                    _backup_file(agents_md, backup_dir, home)
+                _write_text_atomic(agents_md, new_instructions)
 
-    # 2. Codex symlink ~/.codex/AGENTS.md -> ~/.claude/CLAUDE.md
+        claude_already_ok = claude_md.exists() and agents_md.exists() and claude_md.resolve() == agents_md.resolve()
+        if not claude_already_ok:
+            if claude_md.is_symlink():
+                verb = "replace symlink"
+            elif claude_md.is_file():
+                verb = "replace (backup)"
+            else:
+                verb = "symlink"
+            actions.append(f"{verb} {claude_md} -> {agents_md}")
+            if apply:
+                claude_dir.mkdir(parents=True, exist_ok=True)
+                if claude_md.is_symlink():
+                    claude_md.unlink()
+                elif claude_md.is_file():
+                    _backup_file(claude_md, backup_dir, home)
+                    claude_md.unlink()
+                os.symlink(agents_md, claude_md)
+
+    # 2. Codex symlink ~/.codex/AGENTS.md -> ~/.agents/AGENTS.md
     if wire_codex:
         codex_dir = home / ".codex"
         codex_agents = codex_dir / "AGENTS.md"
-        already_ok = codex_agents.is_symlink() and claude_md.exists() and codex_agents.resolve() == claude_md.resolve()
+        already_ok = codex_agents.exists() and agents_md.exists() and codex_agents.resolve() == agents_md.resolve()
         if not already_ok:
             if codex_agents.is_symlink():
                 verb = "replace symlink"
@@ -381,7 +438,7 @@ def run_setup(
                 verb = "replace (backup)"
             else:
                 verb = "symlink"
-            actions.append(f"{verb} {codex_agents} -> {claude_md}")
+            actions.append(f"{verb} {codex_agents} -> {agents_md}")
             if apply:
                 codex_dir.mkdir(parents=True, exist_ok=True)
                 if codex_agents.is_symlink():
@@ -389,16 +446,18 @@ def run_setup(
                 elif codex_agents.is_file():
                     _backup_file(codex_agents, backup_dir, home)
                     codex_agents.unlink()
-                os.symlink(claude_md, codex_agents)
+                os.symlink(agents_md, codex_agents)
 
     # 3. Antigravity dedicated plugin (plugin.json + rules/AGENTS.md) + skills.json
     if wire_antigravity:
         gemini_cfg = home / ".gemini" / "config"
         agy_plugin_dir = gemini_cfg / "plugins" / AGY_PLUGIN_NAME
-        # Skip adding our plugin if another enabled Antigravity rule already includes ~/.claude/CLAUDE.md
-        claude_md_str = str(claude_md)
+        # Skip adding our plugin if another enabled Antigravity rule already includes canonical instructions
+        rule_targets = {str(agents_md), str(claude_md)}
+        if agents_md.exists():
+            rule_targets.add(str(agents_md.resolve()))
         other_rule_present = any(
-            d.is_file() and claude_md_str in d.read_text(encoding="utf-8", errors="ignore")
+            d.is_file() and any(t in d.read_text(encoding="utf-8", errors="ignore") for t in rule_targets)
             for d in (gemini_cfg / "GEMINI.md", gemini_cfg / "AGENTS.md")
         )
         if not other_rule_present:
@@ -407,7 +466,7 @@ def run_setup(
                     continue
                 rdir = pdir / "rules"
                 if rdir.is_dir() and any(
-                    rf.is_file() and claude_md_str in rf.read_text(encoding="utf-8", errors="ignore")
+                    rf.is_file() and any(t in rf.read_text(encoding="utf-8", errors="ignore") for t in rule_targets)
                     for rf in rdir.glob("*.md")
                 ):
                     other_rule_present = True
@@ -417,7 +476,7 @@ def run_setup(
             agy_manifest = agy_plugin_dir / "plugin.json"
             desired_manifest = {
                 "name": AGY_PLUGIN_NAME,
-                "description": "Shared global instructions from ~/.claude/CLAUDE.md.",
+                "description": "Shared global instructions from ~/.agents/AGENTS.md.",
             }
             manifest_ok = False
             if agy_manifest.is_file():
@@ -433,7 +492,7 @@ def run_setup(
                     _write_json_atomic(agy_manifest, desired_manifest)
 
             agy_rule = agy_plugin_dir / "rules" / "AGENTS.md"
-            desired_rule = f"---\ntrigger: always_on\n---\n\n@[Global instructions]({claude_md})\n"
+            desired_rule = f"---\ntrigger: always_on\n---\n\n@[Global instructions]({agents_md})\n"
             current_rule = agy_rule.read_text(encoding="utf-8") if agy_rule.is_file() else None
             if current_rule != desired_rule:
                 actions.append(f"write Antigravity global rule {agy_rule}")
